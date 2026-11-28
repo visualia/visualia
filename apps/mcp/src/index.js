@@ -91,8 +91,8 @@ function createServer(env) {
   });
 
   server.registerTool('usage_summary', {
-    title: 'Read the usage page',
-    description: 'What the usage page shows: AI calls, tokens and cost today, this week and in total, by person and by model, and the latest calls. Never the text of a prompt or an answer.',
+    title: 'Read the usage totals',
+    description: 'AI calls, tokens and cost for the school today, this week and in total, by model; your own calls (the teacher: everyone\'s, by person) and the latest ones. Never the text of a prompt or an answer.',
     inputSchema: z.object({}),
   }, async () => {
     const r = await read('/api/usage');

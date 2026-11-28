@@ -12,7 +12,8 @@
 // Models `pool/<name>` go to a classmate's computer through the pool
 // (apps/pool, plans/pool.md), else to the cloud; see poolChat below.
 // Trusted entrypoint (service bindings only, never the internet): `Trusted`
-// takes the person and project from x-visualia-person / x-visualia-project.
+// takes the person and project from x-visualia-person / x-visualia-project;
+// GET /v1/pool/status there too (the studio's Overview).
 // See plans/walking-skeleton.md, plans/studio-core.md.
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
@@ -52,6 +53,8 @@ export class Trusted extends WorkerEntrypoint {
     if (!who) return json({ error: 'unknown person' }, 401);
     who.project_id = request.headers.get('x-visualia-project');
     const path = new URL(request.url).pathname;
+    // The studio's Overview page polls this for the signed-in person's school.
+    if (path === '/v1/pool/status' && request.method === 'GET') return poolStatusOf(this.env, who.school_id);
     if (path === '/v1/decide') return decide(request, this.env, who);
     if (path === '/v1/images') return images(request, this.env, who);
     if (path === '/v1/upscale') return upscale(request, this.env, who);
@@ -1208,8 +1211,12 @@ async function usage(request, env) {
 async function poolStatus(request, env) {
   const who = await identify(request, env);
   if (!who) return json({ error: 'invalid or missing course key' }, 401);
+  return poolStatusOf(env, who.school_id);
+}
+
+async function poolStatusOf(env, school) {
   try {
-    return json(await env.POOL.status(who.school_id));
+    return json(await env.POOL.status(school));
   } catch (err) {
     return json({ error: 'pool status unavailable', detail: String(err?.message ?? err) }, 502);
   }

@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node ../../packages/text/check-text.mjs public public/*.html && cp ../../packages/style/visualia.css ../../packages/style/pool.css ../../packages/text/text.js public/ && cp ../../schools/eka/instructions.md src/instructions.md",
     "dev": "npm run build && wrangler dev",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "test": "node test/overview-test.mjs"
   },
   "dependencies": {
     "@cloudflare/computer": "0.6.0",

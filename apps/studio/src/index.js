@@ -9,6 +9,7 @@ import { getAgentByName, routeAgentRequest } from 'agents';
 import { thumb, WIDTHS } from './thumbs.js';
 import { fileHeaders, isText, manifestOf, previewSig, previewUrl, putManifest, rel, withReporter } from './files.js';
 import { PROMPTS, invalid } from './prompts.js';
+import { overview, csv } from './overview.js';
 export { StudioAgent } from './agent.js';
 export { Class } from './class.js';
 export { Board } from './board.js';
@@ -25,7 +26,7 @@ const COOKIE = '__Host-visualia';
 //   GET /api/projects/:id/versions/:n a version's manifest (its files) and preview link
 //   GET /api/projects/:id/versions/:n/files/<path>  one file of it
 //   GET /api/chat?limit=n             the class chat's latest messages
-//   GET /api/usage                    what the usage page shows
+//   GET /api/usage                    usage totals (Overview's rules: other people's rows for the teacher only)
 export class ForMcp extends WorkerEntrypoint {
   async fetch(request) {
     const env = this.env;
@@ -98,9 +99,29 @@ export default {
         );
       }
 
-      if (url.pathname === '/api/usage') {
-        if (!person) return json({ error: 'sign in first' }, 401); // everyone in the class sees it
-        return json(await usage(env, person));
+      // Overview (overview.html, src/overview.js). The pool's status comes
+      // through the gateway's Trusted entrypoint, so no key reaches the page.
+      //   GET /api/overview?period=today|week|course  totals, my jobs, per person for a teacher
+      //   GET /api/overview/now                        the school's pool now (no people)
+      //   GET /api/overview/usage.csv                  the usage rows the person may see
+      if (url.pathname.startsWith('/api/overview')) {
+        if (!person) return json({ error: 'sign in first' }, 401);
+        const who = await env.DB.prepare('SELECT id AS person, school_id AS school, role FROM people WHERE id = ?').bind(person).first();
+        if (!who) return json({ error: 'not found' }, 404);
+        if (url.pathname === '/api/overview') return json(await overview(env.DB, who, url.searchParams.get('period')));
+        if (url.pathname === '/api/overview/now') {
+          const res = await env.GATEWAY.fetch('https://gateway/v1/pool/status', { headers: { 'x-visualia-person': person } });
+          return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+        }
+        if (url.pathname === '/api/overview/usage.csv') {
+          return new Response(await csv(env.DB, who), {
+            headers: {
+              'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store',
+              'content-disposition': `attachment; filename="visualia-usage-${who.role === 'teacher' ? who.school : who.person}.csv"`,
+            },
+          });
+        }
+        return json({ error: 'not found' }, 404);
       }
       // GET /thumb/<id>/<n>/<w>: a version's screenshot, top 3:4, WebP (thumbs.js). Same rules as files.
       const t = url.pathname.match(/^\/thumb\/(\w+)\/(\d+)\/(\d+)$/);
@@ -126,7 +147,9 @@ export default {
       if (url.pathname === '/') return page(env, request, '/');
       if (/^\/p\/[\w-]+\/?$/.test(url.pathname)) return page(env, request, '/project');
       if (/^\/board\/[\w-]+\/?$/.test(url.pathname)) return page(env, request, '/board');
-      if (url.pathname === '/usage') return page(env, request, '/usage');
+      if (url.pathname === '/overview') return page(env, request, '/overview');
+      // The usage page became Overview (plans/surfaces.md): old links still land.
+      if (url.pathname === '/usage') return Response.redirect(`${url.origin}/overview`, 301);
       if (url.pathname === '/upscale') return page(env, request, '/upscale');
       if (url.pathname === '/prompts') return page(env, request, '/prompts');
       if (url.pathname === '/cutout') return page(env, request, '/cutout');
@@ -338,22 +361,28 @@ async function boardOf(env, school, id) {
   return env.DB.prepare('SELECT id, title, person_id FROM boards WHERE id = ? AND school_id = ?').bind(id, school).first();
 }
 
-// ---- usage: what the gateway recorded, visible to everyone signed in ----------
+// ---- usage: what the gateway recorded, for the MCP server's usage_summary -------
+// (ForMcp above). The studio's own page is Overview now (src/overview.js), and
+// this follows its rule on who sees what: the school's totals and models for
+// everyone, each person's totals and other people's rows for the teacher only.
 // Pseudonymous person ids only; no prompt text ever leaves the gateway.
 // Someone else's private project shows as "a private project", never its title.
 
 async function usage(env, person) {
+  const who = await env.DB.prepare('SELECT school_id, role FROM people WHERE id = ?').bind(person).first();
+  const school = who?.school_id ?? '';
+  const teacher = who?.role === 'teacher';
   const sum = `count(*) AS calls, coalesce(sum(tokens_in),0) + coalesce(sum(tokens_cache_read),0) AS tokens_in,
     coalesce(sum(tokens_out),0) AS tokens_out, coalesce(sum(cost_usd),0) AS cost, sum(ok = 0) AS failed, sum(sys_energy_j) AS energy_j`;
   const [today, week, all, people, models, recent] = await env.DB.batch([
-    env.DB.prepare(`SELECT ${sum} FROM usage WHERE ts >= date('now')`),
-    env.DB.prepare(`SELECT ${sum} FROM usage WHERE ts >= date('now', '-6 days')`),
-    env.DB.prepare(`SELECT ${sum} FROM usage`),
-    env.DB.prepare(`SELECT person_id AS name, ${sum} FROM usage GROUP BY person_id ORDER BY cost DESC`),
-    env.DB.prepare(`SELECT model AS name, ${sum}, avg(latency_ms) AS ms FROM usage GROUP BY model ORDER BY calls DESC`),
+    env.DB.prepare(`SELECT ${sum} FROM usage WHERE school_id = ? AND ts >= date('now')`).bind(school),
+    env.DB.prepare(`SELECT ${sum} FROM usage WHERE school_id = ? AND ts >= date('now', '-6 days')`).bind(school),
+    env.DB.prepare(`SELECT ${sum} FROM usage WHERE school_id = ?`).bind(school),
+    env.DB.prepare(`SELECT person_id AS name, ${sum} FROM usage WHERE school_id = ? AND (? OR person_id = ?) GROUP BY person_id ORDER BY cost DESC`).bind(school, teacher ? 1 : 0, person),
+    env.DB.prepare(`SELECT model AS name, ${sum}, avg(latency_ms) AS ms FROM usage WHERE school_id = ? GROUP BY model ORDER BY calls DESC`).bind(school),
     env.DB.prepare(`SELECT u.ts, u.person_id, u.model, u.tokens_in, u.tokens_out, u.cost_usd, u.latency_ms, u.ok, u.error, u.served_by, u.sys_energy_j AS energy_j,
         CASE WHEN p.visibility = 'private' AND p.person_id != ? THEN 'a private project' ELSE p.title END AS title
-      FROM usage u LEFT JOIN projects p ON p.id = u.project_id ORDER BY u.id DESC LIMIT 30`).bind(person),
+      FROM usage u LEFT JOIN projects p ON p.id = u.project_id WHERE u.school_id = ? AND (? OR u.person_id = ?) ORDER BY u.id DESC LIMIT 30`).bind(person, school, teacher ? 1 : 0, person),
   ]);
   return {
     today: today.results[0], week: week.results[0], all: all.results[0],

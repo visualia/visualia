@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview · Visualia</title>
+<link rel="stylesheet" href="/visualia.css">
+<style>
+  main { max-width: 52rem; }
+  section { gap: var(--s) ; }
+  section > h2 { margin-bottom: var(--s); }
+  .group { display: grid; gap: var(--s); margin-top: var(--m); }
+  .group:first-of-type { margin-top: 0; }
+  ul.rows { list-style: none; padding: 0; display: grid; gap: var(--s); }
+  ul.rows li { display: grid; gap: 0; }
+  nav.periods { display: flex; flex-wrap: wrap; gap: var(--s) var(--m); }
+  nav.periods a[aria-current] { font-weight: var(--bold); text-decoration: none; }
+  dl { grid-template-columns: minmax(8rem, max-content) 1fr; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 400; opacity: var(--quiet); padding: 0 var(--m) var(--s) 0; white-space: nowrap; }
+  td { padding: 0.35rem var(--m) 0.35rem 0; vertical-align: top; }
+  th:last-child, td:last-child { padding-right: 0; }
+  th.n, td.n { text-align: right; }
+  tr.failed td { opacity: var(--quiet); }
+  .scroll { overflow-x: auto; }
+  .later { display: flex; flex-wrap: wrap; gap: var(--s); }
+  @media (max-width: 34rem) {
+    dl { grid-template-columns: 1fr; gap: 0; }
+    dd { margin-bottom: var(--s); }
+    /* phone: each table row becomes a short list, the first cell its name */
+    table, tbody, tr, td { display: block; }
+    tr:has(th) { display: none; }
+    tr { padding: var(--s) 0; }
+    td, td.n { padding: 0; text-align: left; display: flex; gap: var(--s); }
+    td:first-child { font-weight: var(--bold); }
+    td:not(:first-child)::before { content: attr(data-label); opacity: var(--quiet); min-width: 6rem; flex: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="quiet"><a href="/" data-text="back"></a></p>
+    <h1 data-text="overview-title"></h1>
+    <p data-text="overview-intro"></p>
+  </header>
+
+  <section aria-labelledby="now-h">
+    <h2 id="now-h" data-text="now-title"></h2>
+    <p id="now-state" class="quiet" aria-live="polite"></p>
+    <p id="now-count"></p>
+    <ul class="rows" id="computers"></ul>
+    <div class="group">
+      <h3 data-text="now-running"></h3>
+      <ul class="rows" id="running"></ul>
+    </div>
+    <div class="group">
+      <h3 data-text="now-missed"></h3>
+      <p class="quiet" id="missed-since"></p>
+      <ul class="rows" id="missed"></ul>
+    </div>
+  </section>
+
+  <section aria-labelledby="totals-h">
+    <h2 id="totals-h" data-text="totals-title"></h2>
+    <nav class="periods" id="periods" aria-label="">
+      <a href="?period=today" data-period="today" data-text="period-today"></a>
+      <a href="?period=week" data-period="week" data-text="period-week"></a>
+      <a href="?period=course" data-period="course" data-text="period-course"></a>
+    </nav>
+    <dl id="totals"></dl>
+    <p class="quiet" data-text="totals-energy-note"></p>
+    <div class="group">
+      <h3 data-text="by-kind"></h3>
+      <div class="scroll"><table id="kinds"></table></div>
+    </div>
+    <div class="group">
+      <h3 data-text="by-model"></h3>
+      <div class="scroll"><table id="models"></table></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="me-h">
+    <h2 id="me-h" data-text="me-title"></h2>
+    <p class="quiet" id="me-who"></p>
+    <dl id="mine"></dl>
+    <p class="quiet" data-text="me-budget"></p>
+    <div class="group">
+      <h3 data-text="me-latest"></h3>
+      <p class="quiet" id="recent-empty" hidden data-text="none-yet"></p>
+      <div class="scroll"><table id="recent"></table></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="teacher-h" id="teacher" hidden>
+    <h2 id="teacher-h" data-text="teacher-title"></h2>
+    <p class="quiet" data-text="teacher-note"></p>
+    <div class="scroll"><table id="people"></table></div>
+    <div class="group">
+      <h3 data-text="teacher-later"></h3>
+      <div class="later">
+        <button type="button" disabled data-text="teacher-caps"></button>
+        <button type="button" disabled data-text="teacher-pause"></button>
+        <button type="button" disabled data-text="teacher-models"></button>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="kept-h">
+    <h2 id="kept-h" data-text="kept-title"></h2>
+    <p data-text="kept-intro"></p>
+    <dl>
+      <dt data-text="kept-who-label"></dt><dd data-text="kept-who"></dd>
+      <dt data-text="kept-what-label"></dt><dd data-text="kept-what"></dd>
+      <dt data-text="kept-amount-label"></dt><dd data-text="kept-amount"></dd>
+      <dt data-text="kept-energy-label"></dt><dd data-text="kept-energy"></dd>
+    </dl>
+    <p data-text="kept-never"></p>
+    <p data-text="kept-estimate"></p>
+    <p data-text="kept-elsewhere"></p>
+    <div class="group">
+      <h3 data-text="kept-rules"></h3>
+      <p data-text="kept-sees"></p>
+    </div>
+    <p><a id="export" href="/api/overview/usage.csv" download></a></p>
+  </section>
+</main>
+<script src="/text.js"></script>
+<script type="module">
+// Overview (plans/surfaces.md): the pool now, polled every 5 s, and the totals of
+// the usage rows (apps/studio/src/overview.js). State is a word, never a colour.
+await textReady;
+const $ = (id) => document.getElementById(id);
+const escape = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const num = (x) => (x ?? 0).toLocaleString('en');
+const pct = (part, whole) => (whole ? Math.round((100 * part) / whole) : 0);
+const money = (x) => (x == null ? '' : x === 0 ? '$0' : x < 0.01 ? `$${x.toFixed(4)}` : `$${x.toFixed(2)}`);
+const whOf = (n) => n.toLocaleString('en', { maximumSignificantDigits: 2 });
+const wh = (j) => t('wh', { n: whOf(j / 3600) });
+const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const short = (model) => String(model).split('/').pop();
+const kind = (k) => t(`kind-${k.replace(' ', '-')}`);
+// The pool names its job kinds as its routes do: 'image' is the registry's 'picture'.
+const poolKind = (k) => kind(k === 'image' ? 'picture' : k);
+const where = (w, served) => (w === 'pool' && served ? t(`where-pool-${served}`) : t(`where-${w}`));
+
+// ---- Now -------------------------------------------------------------------------
+// Chat and decisions that the pool can't take go to a paid service; other kinds are not done.
+const FALLS_BACK = new Set(['chat', 'decide']);
+
+async function now() {
+  let s;
+  try {
+    const res = await fetch('/api/overview/now', { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    s = await res.json();
+  } catch {
+    $('now-state').textContent = t('now-unreachable');
+    return;
+  }
+  $('now-state').textContent = t('now-updated', { time: clock(s.at) });
+  $('now-count').textContent = s.online ? t('now-count', { n: num(s.online), busy: num(s.busy) }) : t('now-empty');
+  $('computers').innerHTML = s.computers.map((c) => `<li>
+    <span>${c.busy ? `<b>${t('now-busy')}</b>` : `<span class="quiet">${t('now-idle')}</span>`} · ${escape(t(`computer-${c.kind}`, { tag: c.tag }))}${c.job ? ` · ${escape(t('job-on', { kind: poolKind(c.job.kind), model: short(c.job.model) }))}` : ''}</span>
+    <span class="quiet">${escape(c.models.length ? t('computer-models', { models: c.models.map(short).join(', ') }) : t('computer-no-models'))}</span>
+  </li>`).join('');
+  $('running').innerHTML = s.running.length
+    ? s.running.map((r) => `<li>${escape(t('running-row', { n: num(r.n), kind: poolKind(r.kind), model: short(r.model) }))}</li>`).join('')
+    : `<li class="quiet">${t('running-none')}</li>`;
+  $('missed-since').textContent = t('missed-since', { time: when(s.since) });
+  $('missed').innerHTML = s.not_served.length
+    ? s.not_served.map((m) => `<li><span>${escape(t('missed-row', { n: num(m.n), kind: poolKind(m.kind), model: short(m.model) }))}</span>
+        <span class="quiet">${FALLS_BACK.has(m.kind) ? t('missed-paid') : t('missed-not-done')}</span></li>`).join('')
+    : `<li class="quiet">${t('missed-none')}</li>`;
+}
+now();
+setInterval(() => { if (document.visibilityState === 'visible') now(); }, 5000);
+
+// ---- Totals, me, teacher --------------------------------------------------------
+
+// Energy of a sum, as words: measured and estimated apart, never added together.
+function energy(s) {
+  const parts = [];
+  if (s.measured) parts.push(t('energy-measured', { wh: wh(s.energy_j) }));
+  if (s.estimated) parts.push(t('energy-estimated', { low: whOf(s.low), high: whOf(s.high) }));
+  return parts.join(', ') || `<span class="quiet">${t('energy-none')}</span>`;
+}
+
+function totals(s) {
+  const all = s.jobs;
+  const rows = [
+    [t('total-jobs'), s.failed ? t('jobs-failed', { n: num(all), failed: num(s.failed) }) : num(all)],
+    [t('total-pool'), t('share', { n: num(s.pool), pct: pct(s.pool, all) })],
+    [t('total-paid'), t('share', { n: num(s.paid), pct: pct(s.paid, all) })],
+    [t('total-cost'), money(s.cost) + (s.unpriced ? ` <span class="quiet">${t('cost-unpriced', { n: num(s.unpriced) })}</span>` : '')],
+    [t('total-measured'), s.measured
+      ? t('measured-line', { wh: wh(s.energy_j), net: wh(s.energy_net_j), n: num(s.measured) })
+      : `<span class="quiet">${t('measured-none')}</span>`],
+    [t('total-estimated'), s.estimated
+      ? t('estimated-line', { low: whOf(s.low), high: whOf(s.high), n: num(s.estimated) })
+      : `<span class="quiet">${t('estimated-none')}</span>`],
+  ];
+  if (s.unmeasured || s.unestimated) rows.push([t('total-unknown'), t('unknown-line', { n: num(s.unmeasured + s.unestimated) })]);
+  return rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+}
+
+// A table: one pattern for every row. cols = [[heading, cell, numeric?], ...]
+const table = (rows, cols) => `<tr>${cols.map(([h, , n]) => `<th class="${n ? 'n' : ''}">${h}</th>`).join('')}</tr>` +
+  rows.map((r) => `<tr class="${r.ok === 0 ? 'failed' : ''}">${cols.map(([h, f, n]) => `<td class="${n ? 'n' : ''}" data-label="${escape(h)}">${f(r)}</td>`).join('')}</tr>`).join('');
+const jobsCell = (r) => (r.failed ? t('jobs-failed', { n: num(r.jobs), failed: num(r.failed) }) : num(r.jobs));
+
+async function load(period) {
+  const res = await fetch(`/api/overview?period=${period}`);
+  if (!res.ok) { $('totals').innerHTML = `<dt>${t('load-failed')}</dt>`; return; }
+  const d = await res.json();
+  for (const a of $('periods').querySelectorAll('a')) {
+    if (a.dataset.period === d.period) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  $('totals').innerHTML = totals(d.school);
+  $('kinds').innerHTML = d.school.kinds.length ? table(d.school.kinds, [
+    [t('col-kind'), (r) => escape(kind(r.kind))],
+    [t('col-jobs'), jobsCell, 1],
+    [t('col-in-pool'), (r) => `${pct(r.pool, r.jobs)}%`, 1],
+    [t('col-energy'), energy],
+    [t('col-cost'), (r) => money(r.cost), 1],
+  ]) : `<tr><td class="quiet">${t('none-yet')}</td></tr>`;
+  $('models').innerHTML = d.school.models.length ? table(d.school.models, [
+    [t('col-model'), (r) => escape(short(r.model))],
+    [t('col-where'), (r) => where(r.where)],
+    [t('col-jobs'), jobsCell, 1],
+    [t('col-energy'), energy],
+    [t('col-cost'), (r) => money(r.cost), 1],
+  ]) : `<tr><td class="quiet">${t('none-yet')}</td></tr>`;
+
+  $('me-who').textContent = t('me-who', { person: d.me.person });
+  $('mine').innerHTML = totals(d.mine);
+  $('recent-empty').hidden = d.recent.length > 0;
+  $('recent').innerHTML = d.recent.length ? table(d.recent, [
+    [t('col-when'), (r) => when(r.ts)],
+    [t('col-kind'), (r) => escape(kind(r.kind))],
+    [t('col-where'), (r) => where(r.where, r.served_kind)],
+    [t('col-time'), (r) => t('seconds', { s: ((r.latency_ms ?? 0) / 1000).toFixed(1) }), 1],
+    [t('col-energy'), (r) => (r.energy_j != null ? t('energy-measured', { wh: wh(r.energy_j) }) : `<span class="quiet">${r.where === 'paid' ? t('energy-paid') : t('energy-none')}</span>`)],
+    [t('col-cost'), (r) => (r.ok === 0 ? t('job-failed') : money(r.cost_usd)), 1],
+  ]) : '';
+
+  $('teacher').hidden = !d.people;
+  if (d.people) {
+    $('people').innerHTML = table(d.people, [
+      [t('col-person'), (r) => escape(r.role === 'teacher' ? t('person-teacher', { person: r.person }) : r.person)],
+      [t('col-jobs'), jobsCell, 1],
+      [t('col-in-pool'), (r) => (r.jobs ? `${pct(r.pool, r.jobs)}%` : ''), 1],
+      [t('col-energy'), energy],
+      [t('col-cost'), (r) => money(r.cost), 1],
+    ]);
+  }
+  $('export').textContent = d.me.role === 'teacher' ? t('export-school') : t('export-mine');
+}
+
+$('periods').setAttribute('aria-label', t('totals-title'));
+const start = new URLSearchParams(location.search).get('period');
+load(['today', 'week', 'course'].includes(start) ? start : 'today');
+$('periods').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-period]');
+  if (!a) return;
+  e.preventDefault();
+  history.replaceState(null, '', `?period=${a.dataset.period}`);
+  load(a.dataset.period);
+});
+</script>
+</body>
+</html>
