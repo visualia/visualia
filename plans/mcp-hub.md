@@ -223,3 +223,34 @@ provider's terms (9); Figma seats; the bridge (IT, a signed release).
 - T3 Code: https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-antigravity.md · https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md · https://t3code.org/agents
 - Harness terms (secondary): https://winbuzzer.com/2026/02/19/anthropic-bans-claude-subscription-oauth-in-third-party-apps-xcxwbn/ · https://github.com/google-gemini/gemini-cli/discussions/20632 · https://www.layer3labs.io/guides/antigravity-third-party-tools-ban
 - Anthropic terms: https://code.claude.com/docs/en/legal-and-compliance · https://www.anthropic.com/legal/consumer-terms
+
+## Update 2026-11-28: files and long jobs
+
+From `research/mcp-files-tasks.md` (private research repo). This replaces the guesses above about client
+support.
+
+- **Long jobs (mesh, transcribe, later repair and slice).** MCP Tasks has been generally available in Claude and
+  Claude Code since 2026-11-24 (Claude Code 2.1.304+). No other client is listed as supporting it.
+  - If the call declares tasks, return a task: about 1.5 h TTL and 5 s polling, with progress in `statusMessage`,
+    since tasks have no progress notifications.
+  - Otherwise return a handle polled by `get_job`.
+  - Our SDK (2.3.1) speaks 2026-07-28 and passes the task result through. `tasks/get` and `tasks/cancel` we write
+    ourselves. Job state goes in D1 or a Durable Object, under an unguessable id, with the person checked on every
+    poll.
+  - Short jobs (depth, cutout, upscale) answer directly.
+- **Files into a tool.** Core MCP has no file input.
+  - **Claude:** the experimental files extension (`upload_required` plus a signed PUT URL) works only for
+    connectors in Anthropic's directory. A connector added by URL, like ours, gets no files and no error.
+  - **ChatGPT:** passes dropped files through `_meta["openai/fileParams"]` (a download URL), so it can work now.
+  - **Our tools:** take an R2 key, a studio file or an https URL (fetched with size and type checks), never base64.
+    A `start_upload` tool returns a presigned R2 PUT URL, which Claude Code and Codex can `curl`.
+- **Files out.**
+  - One short text line, a `resource_link` per file (`image/png`, `model/gltf-binary`, `model/stl`, audio,
+    `text/vtt`), at most one tiny thumbnail.
+  - `structuredContent` with an `outputSchema`: the **receipt** `{job, status, files[], served_by, seconds, joules,
+    joules_estimated, cost_usd, paid_by, budget_left}`, also given as text.
+- **Spec 2026-07-28.** It drops sessions and `initialize` (`server/discover` instead), deprecates sampling, roots and
+  logging, and asks list results for `ttlMs` and `cacheScope`. Keep 2025-11-25 alongside it. Step 1 now also tests
+  `server/discover` and passing a task through `createMcpHandler`.
+- **Owner decision:** whether to list the connector in Anthropic's directory. It's needed only for Claude's native
+  file drops.
