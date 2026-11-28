@@ -98,7 +98,7 @@ responses (RFC 9207). Whether 1.2.4 rejects a token minted for another resource,
 - **Sampling is deprecated** (READ), so Visualia never borrows the caller's model for its own steps: the caller's
   model thinks, Visualia's compute does the jobs.
 - **Privacy** (`backstage.md`): `tool_calls` keeps no arguments, results or prompt text. The person sees their rows,
-  the class totals, the teacher no per-student usage. AI Gateway payload logging is on (the teacher's call,
+  the school's totals; the teacher also each person's totals by pseudonym (never what was asked; settled 2026-11-28 with the Overview page, `surfaces.md`). AI Gateway payload logging is on (the teacher's call,
   2026-10-22), so a cloud image prompt from a tool is logged there; the sign-in page says so. Pool jobs store nothing.
 - **Pool fairness**: an outside loop can call `depth` hundreds of times: per-person hourly limits on `jobs` and a daily
   joule figure in `my_usage`. INFERRED.
