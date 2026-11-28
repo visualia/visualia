@@ -14,10 +14,33 @@ template, the AI Estonia map, sound, keys; HARNO prep; in the afternoon the intr
 credits, MusicGen instrumentals for films and national songs) and 2026-11-20 (talk.html: a title-less first step,
 songs under the costumes and song grounds; then the talk day's live fixes; in the evening the white-out
 explained, plans for the talks, and Depth live on the pool).
-Read this, then
+2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0). Read this, then
 `plans/README.md` (the board and backlog) and `worklog/2026-11.md`.
 
 ## Right now
+
+**2026-11-28: EKA design MA research, plans, and agents through the pool, deployed.** Read `worklog/2026-11.md`
+(2026-11-28) and the new plans first: `surfaces` (Make, Task, Overview, Pool, Connect over one job registry),
+`mcp-hub` (MCP both ways; its 2026-11-28 update on Tasks and files), `expert-centre`, `design-tools-lab`; for the
+course `schools/eka/docs/MA-DESIGN.md`, `MA-DESIGN-DEEP.md`, `PROGRAMMES.md`.
+
+- **Deployed:** pool `188b169a` (tool calls for agents on node workers, `GET /status`, `/app/download/<platform>`),
+  gateway `9f1aa6a2` (OpenAI chunks always; `/v1/responses` for Codex, which now accepts only the Responses API;
+  `/v1/messages` + `count_tokens` for Claude Code; `GET /v1/jobs` the registry in `packages/models/models.json`,
+  `GET /v1/pool/status`). Live checks passed; Codex and OpenCode on the M1 reach the gateway with no proxy.
+- **App 0.5.0 published** (built on the M1, signed with the update key here, `publish-update.mjs` fixed for the
+  split). The M1 runs it: a tool call to `pool/qwen3.5-9b` was served by `m1-1` ($0, 80 J).
+- **ThreatLocker on the work Mac now kills every pool binary**, the CLI (old and new) and even the 9 November app
+  that was approved once, plus new Rust build libraries, newer workerd/esbuild and Homebrew/npm Codex (its Blocked
+  Items window lists them). Policy change or expired approval: ask Enefit IT; a Developer ID signature would allow
+  approval by signer. Until then the work Mac is not a pool computer; build Rust and run Codex on the M1.
+- **Design tools on the M1** (`~/design-lab`, OpenCode + Codex, build123d-mcp, OrcaSlicer, `run.sh` with macmon):
+  the plant-pot bracket failed with local Qwen 9B twice (706 s / 2.6 Wh, 869 s / 3.2 Wh) and passed with DeepSeek
+  through the gateway (OpenCode 434 s / $0.08; Codex 1,077 s). `pool/gemma4-26b` untested: no 32 GB pool computer.
+- **Licence:** MIT, "The Visualia authors", with `NOTICE.md`, in this repo and visualia/pool.
+- **Next:** Overview (replaces `usage`) and Task (replaces generate/cutout/upscale) from `surfaces.md`; MCP job tools
+  with Tasks + `get_job` and R2 upload links (`mcp-hub` update); ask EKA IT and the labs the questions in
+  `plans/expert-centre.md`; EKA electives go in as faculty electives (no free electives for first-years from 2026/27).
 
 **2026-11-22: the repo split, deployed.** Three repos for review (`plans/repo-split.md`):
 [visualia/pool](https://github.com/visualia/pool) (public: app, CLI, the pool Worker, `protocol/frames.md`),
