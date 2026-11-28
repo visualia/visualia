@@ -4,6 +4,8 @@
 // POST /v1/images            { prompt, size, model?, references? } -> { data: [{ b64_json }] } (FLUX.2 klein 4B, else 9B, unless a model is named; pool/<name> on the pool)
 // POST /v1/upscale           { image, model? } -> { data: [{ b64_json }] } (Real-ESRGAN on the pool, or FLUX.2 klein 9B redrawing)
 // GET  /usage               last rows; Bearer <teacher key>
+// GET  /v1/jobs             the job kinds and the models that serve them (packages/models), no key
+// GET  /v1/pool/status      what the caller's school pool is doing now, no people or prompts; Bearer <course key>
 // Models `pool/<name>` go to a classmate's computer through the pool
 // (apps/pool, plans/pool.md), else to the cloud; see poolChat below.
 // Trusted entrypoint (service bindings only, never the internet): `Trusted`
@@ -13,6 +15,7 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { costUsd } from './prices.js';
 import { KLEIN_UPSCALE } from '../../../packages/prompts/index.js';
+import { registry } from '../../../packages/models/jobs.js';
 
 // The pool's sign-in (service binding GATEWAY, entrypoint ForPool): the pool keeps
 // no data of its own, so it asks here who a course key belongs to.
@@ -75,6 +78,14 @@ export default {
       }
       if (url.pathname === '/usage' && request.method === 'GET') {
         return await usage(request, env);
+      }
+      if (url.pathname === '/v1/jobs' && request.method === 'GET') {
+        return new Response(JSON.stringify(registry(), null, 2), {
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300', 'access-control-allow-origin': '*' },
+        });
+      }
+      if (url.pathname === '/v1/pool/status' && request.method === 'GET') {
+        return await poolStatus(request, env);
       }
       return json({ error: 'not found' }, 404);
     } catch (err) {
@@ -1015,6 +1026,18 @@ async function usage(request, env) {
     .bind(who.school_id)
     .all();
   return json(results);
+}
+
+// The school's pool now (visualia/pool worker/src/index.js Pool.status, through
+// ForGateway): any course key of that school, since it names no one.
+async function poolStatus(request, env) {
+  const who = await identify(request, env);
+  if (!who) return json({ error: 'invalid or missing course key' }, 401);
+  try {
+    return json(await env.POOL.status(who.school_id));
+  } catch (err) {
+    return json({ error: 'pool status unavailable', detail: String(err?.message ?? err) }, 502);
+  }
 }
 
 async function identify(request, env) {
