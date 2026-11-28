@@ -7,6 +7,6 @@
     "deploy": "wrangler deploy",
     "migrate": "wrangler d1 migrations apply visualia --remote",
     "migrate:local": "wrangler d1 migrations apply visualia --local",
-    "test": "node test/pool-tools-test.mjs && node test/dialects-test.mjs"
+    "test": "node ../../packages/models/jobs-test.mjs && node test/jobs-test.mjs && node test/pool-tools-test.mjs && node test/dialects-test.mjs"
   }
 }
