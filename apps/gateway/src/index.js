@@ -1,5 +1,8 @@
 // visualia gateway: every model call goes through here.
-// POST /v1/chat/completions  OpenAI-compatible; Bearer <course key>; `stream: true` supported
+// POST /v1/chat/completions  OpenAI-compatible; Bearer <course key> (or x-api-key); `stream: true` supported
+// POST /v1/responses         OpenAI Responses API (Codex CLI), over the same chat call (dialects.js)
+// POST /v1/messages          Anthropic Messages API (Claude Code), the same; /v1/messages/count_tokens an estimate
+// GET  /v1/models            the chat models a key can name (OpenAI's list shape)
 // POST /v1/decide            typed decisions (Clef-flash); images allowed
 // POST /v1/images            { prompt, size, model?, references? } -> { data: [{ b64_json }] } (FLUX.2 klein 4B, else 9B, unless a model is named; pool/<name> on the pool)
 // POST /v1/upscale           { image, model? } -> { data: [{ b64_json }] } (Real-ESRGAN on the pool, or FLUX.2 klein 9B redrawing)
@@ -13,6 +16,10 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { costUsd } from './prices.js';
 import { KLEIN_UPSCALE } from '../../../packages/prompts/index.js';
+import {
+  normaliser, completionOf, translate, responsesToChat, responseOf, responsesStream,
+  messagesToChat, messageOf, messagesStream, countTokens,
+} from './dialects.js';
 
 // The pool's sign-in (service binding GATEWAY, entrypoint ForPool): the pool keeps
 // no data of its own, so it asks here who a course key belongs to.
@@ -58,6 +65,18 @@ export default {
       if (url.pathname === '/v1/chat/completions' && request.method === 'POST') {
         return await chat(request, env, ctx);
       }
+      if (url.pathname === '/v1/responses' && request.method === 'POST') {
+        return await responses(request, env, ctx);
+      }
+      if (url.pathname === '/v1/messages' && request.method === 'POST') {
+        return await messages(request, env, ctx);
+      }
+      if (url.pathname === '/v1/messages/count_tokens' && request.method === 'POST') {
+        return await tokens(request, env);
+      }
+      if (url.pathname === '/v1/models' && request.method === 'GET') {
+        return await models(request, env);
+      }
       if (url.pathname === '/v1/decide' && request.method === 'POST') {
         return await decide(request, env);
       }
@@ -89,19 +108,29 @@ const PASS = [
   'response_format', 'tools', 'tool_choice', 'parallel_tool_calls', 'reasoning_effort', 'chat_template_kwargs',
 ];
 
-async function chat(request, env, ctx, trusted = null) {
-  const who = trusted ?? (await identify(request, env));
-  if (!who) {
-    // Rate-limit failed keys per address, so keys can't be guessed by brute force.
-    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-    if (!(await env.KEY_LIMIT.limit({ key: ip })).success) return json({ error: 'too many attempts' }, 429);
-    return json({ error: 'invalid or missing course key' }, 401);
-  }
+// The person behind the request's key, else a Response (401, or 429 after many failures).
+async function authorise(request, env) {
+  const who = await identify(request, env);
+  if (who) return who;
+  // Rate-limit failed keys per address, so keys can't be guessed by brute force.
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  if (!(await env.KEY_LIMIT.limit({ key: ip })).success) return json({ error: 'too many attempts' }, 429);
+  return json({ error: 'invalid or missing course key' }, 401);
+}
 
+async function chat(request, env, ctx, trusted = null) {
+  const who = trusted ?? (await authorise(request, env));
+  if (who instanceof Response) return who;
   const body = await request.json().catch(() => null);
   if (!body || !Array.isArray(body.messages)) {
     return json({ error: 'body must be JSON with a messages array' }, 400);
   }
+  return complete(env, ctx, who, body);
+}
+
+// One chat call, recorded: the OpenAI chat body in, an OpenAI answer (JSON, or
+// chat.completion.chunk events) out. The other dialects come through here too.
+async function complete(env, ctx, who, body) {
   const model = body.model || env.DEFAULT_MODEL;
   const input = { messages: body.messages };
   for (const k of PASS) if (body[k] !== undefined) input[k] = body[k];
@@ -148,9 +177,9 @@ async function chat(request, env, ctx, trusted = null) {
     return json(toOpenAI(model, result));
   }
 
-  // Streaming: pass the server-sent events through untouched, watch them for
-  // the first token and the latest usage, and record the row exactly once:
-  // when the stream ends, or when the client disconnects (cost so far is real).
+  // Streaming: each event becomes an OpenAI chunk (normaliser, dialects.js);
+  // watch them for the first token and the latest usage, and record the row
+  // exactly once: when the stream ends, or when the client disconnects (cost so far is real).
   let firstToken = null;
   let usage = {};
   let buffer = '';
@@ -160,6 +189,7 @@ async function chat(request, env, ctx, trusted = null) {
   // pieces as a floor and mark a stream without its end as an error.
   let pieces = 0, ended = false;
   const decoder = new TextDecoder();
+  const shape = normaliser(model);
   const finish = (error) => {
     if (recorded) return;
     recorded = true;
@@ -169,17 +199,26 @@ async function chat(request, env, ctx, trusted = null) {
       error: error ?? (!ended ? 'stream ended before its last chunk' : usage.tokens_out == null ? 'stream ended without usage' : null),
     }));
   };
+  // The text to send on for a piece of the model's stream.
   const scan = (chunk) => {
-    buffer += decoder.decode(chunk, { stream: true });
+    buffer += chunk;
+    let out = '';
     let nl;
     while ((nl = buffer.indexOf('\n')) >= 0) {
       const line = buffer.slice(0, nl).trim();
       buffer = buffer.slice(nl + 1);
+      if (line.startsWith(':')) { out += `${line}\n\n`; continue; }
       if (!line.startsWith('data:')) continue;
       const payload = line.slice(5).trim();
-      if (payload === '[DONE]') { ended = true; continue; }
+      if (payload === '[DONE]') {
+        ended = true;
+        for (const c of shape.done()) out += `data: ${JSON.stringify(c)}\n\n`;
+        out += 'data: [DONE]\n\n';
+        continue;
+      }
       let event;
       try { event = JSON.parse(payload); } catch { continue; }
+      for (const c of shape.chunk(event)) out += `data: ${JSON.stringify(c)}\n\n`;
       const d = event.choices?.[0]?.delta;
       if (d?.content || d?.tool_calls || event.response) pieces++;
       if (event.choices?.[0]?.finish_reason) ended = true;
@@ -189,15 +228,24 @@ async function chat(request, env, ctx, trusted = null) {
       }
       if (event.usage) usage = readUsage(event);
     }
+    return out;
   };
   const reader = result.getReader();
   const out = new ReadableStream({
     async pull(controller) {
       try {
-        const { done, value } = await reader.read();
-        if (done) { finish(null); controller.close(); return; }
-        scan(value);
-        controller.enqueue(value);
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            const rest = scan(`${decoder.decode()}\n`);
+            if (rest) controller.enqueue(encoder.encode(rest));
+            finish(null);
+            controller.close();
+            return;
+          }
+          const text = scan(decoder.decode(value, { stream: true }));
+          if (text) { controller.enqueue(encoder.encode(text)); return; }
+        }
       } catch (err) {
         finish(String(err?.message ?? err));
         controller.error(err);
@@ -761,11 +809,14 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
   let gone = false;       // the caller disconnected
   let reading = null;     // the stream being relayed, cancelled if the caller leaves
   writer.closed.catch(() => { gone = true; reading?.cancel().catch(() => {}); });
-  const emit = (event) => {
-    if (!stream || gone) return;
-    writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)).catch(() => { gone = true; });
+  const shape = normaliser(model);
+  const send = (chunks) => {
+    if (!stream || gone || !chunks.length) return;
+    writer.write(encoder.encode(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join(''))).catch(() => { gone = true; });
   };
+  const emit = (event) => send(shape.chunk(event));
   let text = '';
+  let reasoning = '';
   let finish = 'stop';
   let servedModel = model;
   const usageOut = {};
@@ -805,6 +856,7 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
           if (e.pool_error) { error = e.pool_error; return; }
           if (e.usage) { u = e.usage; return; }
           const c = e.choices?.[0];
+          if (c?.delta?.reasoning_content) reasoning += c.delta.reasoning_content;
           if (c?.delta?.content || c?.delta?.tool_calls) {
             if (firstToken == null) firstToken = Date.now() - started;
             if (c.delta.content) { text += c.delta.content; deltas++; }
@@ -856,6 +908,11 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
         const c = e.choices?.[0];
         let content = c?.delta?.content ?? e.response;
         if (c?.finish_reason) finish = c.finish_reason;
+        const thought = c?.delta?.reasoning_content ?? c?.delta?.reasoning ?? e.reasoning_content;
+        if (thought) {
+          reasoning += thought;
+          emit({ object: 'chat.completion.chunk', model: fallback, choices: [{ index: 0, delta: { reasoning_content: thought }, finish_reason: null }] });
+        }
         // Tool calls, in OpenAI's delta shape or Workers AI's own ({ tool_calls: [{ name, arguments }] }).
         const toolDeltas = c?.delta?.tool_calls ?? (Array.isArray(e.tool_calls) ? e.tool_calls.map((t, i) => ({
           index: calls.length + i, id: `call_cloud_${calls.length + i}`, type: 'function',
@@ -889,9 +946,12 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
   };
 
   if (stream) {
-    ctx.waitUntil(run().catch(() => {}).finally(() => {
+    let failed = false;
+    ctx.waitUntil(run().catch(() => { failed = true; }).finally(() => {
       if (gone) return;
-      emit({ object: 'chat.completion.chunk', model: servedModel, choices: [], usage: usageOut });
+      // A finish chunk if neither side sent one (Workers AI's own shape has none), then the usage.
+      shape.chunk({ choices: [], usage: usageOut });
+      send(shape.done({ finish: !failed }));
       writer.write(encoder.encode('data: [DONE]\n\n')).catch(() => {});
       writer.close().catch(() => {});
     }));
@@ -902,13 +962,16 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
   try {
     const { servedBy } = await run();
     return json({
-      object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: servedModel,
+      id: `chatcmpl_${crypto.randomUUID().replace(/-/g, '')}`, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: servedModel,
       choices: [{
         index: 0,
-        message: { role: 'assistant', content: calls.length && !text ? null : text, ...(calls.length ? { tool_calls: calls } : {}) },
+        message: {
+          role: 'assistant', content: calls.length && !text ? null : text,
+          ...(reasoning ? { reasoning_content: reasoning } : {}), ...(calls.length ? { tool_calls: calls } : {}),
+        },
         finish_reason: calls.length ? 'tool_calls' : finish,
       }],
-      usage: usageOut, visualia: { served_by: servedBy, ...(servedBy === 'cloud' && reason ? { reason } : {}) },
+      usage: { ...usageOut, total_tokens: (usageOut.prompt_tokens ?? 0) + (usageOut.completion_tokens ?? 0) }, visualia: { served_by: servedBy, ...(servedBy === 'cloud' && reason ? { reason } : {}) },
     });
   } catch (err) {
     return json({ error: 'model call failed', detail: String(err?.message ?? err) }, 502);
@@ -1022,7 +1085,6 @@ function readUsage(result) {
 }
 
 function toOpenAI(model, result) {
-  if (result?.choices) return { ...result, model };
   if (result?.type === 'message' && Array.isArray(result.content)) {
     const u = result.usage ?? {};
     return {
@@ -1038,15 +1100,85 @@ function toOpenAI(model, result) {
       },
     };
   }
-  return {
-    object: 'chat.completion',
-    created: Math.floor(Date.now() / 1000),
-    model,
-    choices: [
-      { index: 0, message: { role: 'assistant', content: result?.response ?? '' }, finish_reason: 'stop' },
-    ],
-    usage: result?.usage,
-  };
+  // OpenAI-shaped already, or Workers AI's own { response, tool_calls?, usage } (dialects.js).
+  return completionOf(model, result);
+}
+
+// ---- other agents' dialects, over complete() -------------------------------------
+// Each one: its request becomes an OpenAI chat body, complete() makes and records
+// the call (one usage row), and the answer goes back in the dialect's shape.
+
+// POST /v1/responses (Codex CLI). Errors in OpenAI's shape.
+async function responses(request, env, ctx) {
+  const fail = (status, message) => json({ error: { message, type: status === 401 ? 'invalid_request_error' : status === 429 ? 'rate_limit_exceeded' : 'server_error' } }, status);
+  return dialect(request, env, ctx, {
+    fail,
+    toChat: (body) => responsesToChat(body),
+    answer: (body, completion) => responseOf(body, completion),
+    stream: (body) => responsesStream(body),
+  });
+}
+
+// POST /v1/messages (Claude Code). Claude names become course models
+// (courseModel); errors in Anthropic's shape.
+async function messages(request, env, ctx) {
+  const kind = { 400: 'invalid_request_error', 401: 'authentication_error', 404: 'not_found_error', 413: 'request_too_large', 429: 'rate_limit_error' };
+  const fail = (status, message) => json({ type: 'error', error: { type: kind[status] ?? 'api_error', message } }, status);
+  return dialect(request, env, ctx, {
+    fail,
+    toChat: (body) => ({ ...messagesToChat(body), model: courseModel(env, body.model) }),
+    answer: (body, completion) => messageOf(body.model, completion),
+    stream: (body) => messagesStream(body.model),
+  });
+}
+
+async function dialect(request, env, ctx, d) {
+  const who = await authorise(request, env);
+  if (who instanceof Response) return d.fail(who.status, (await who.json()).error);
+  const body = await request.json().catch(() => null);
+  let input;
+  try { input = d.toChat(body); } catch (err) { return d.fail(400, String(err?.message ?? err)); }
+  const res = await complete(env, ctx, who, input);
+  if (!res.ok) {
+    const e = await res.json().catch(() => ({}));
+    return d.fail(res.status, [e.error, e.detail].filter(Boolean).join(': ') || `gateway ${res.status}`);
+  }
+  if (!input.stream) return json(d.answer(body, await res.json()));
+  return new Response(translate(res.body, d.stream(body)), {
+    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache' },
+  });
+}
+
+// Claude Code asks for claude-* models (its own defaults, or the opus / sonnet /
+// haiku aliases): each goes to a course model by the first word of
+// CLAUDE_MODELS (a var, JSON, e.g. {"haiku":"pool/gemma4-26b","default":"@cf/..."})
+// found in its name, else DEFAULT_MODEL. Any other name is a course model id
+// (ANTHROPIC_MODEL=pool/gemma4-26b) and passes as it is.
+function courseModel(env, name) {
+  if (!name || !/claude/i.test(name) || name.includes('/')) return name || env.DEFAULT_MODEL;
+  let table = {};
+  try { table = JSON.parse(env.CLAUDE_MODELS || '{}'); } catch {}
+  const hit = Object.keys(table).find((k) => k !== 'default' && name.toLowerCase().includes(k.toLowerCase()));
+  return table[hit] ?? table.default ?? env.DEFAULT_MODEL;
+}
+
+// POST /v1/messages/count_tokens: an estimate, no call, no row (Claude Code
+// falls back to its own estimate without it; this one sees the tools too).
+async function tokens(request, env) {
+  const who = await authorise(request, env); // rate-limited like a chat call, so keys can't be guessed here
+  if (who instanceof Response) return json({ type: 'error', error: { type: who.status === 429 ? 'rate_limit_error' : 'authentication_error', message: (await who.json()).error } }, who.status);
+  return json(countTokens(await request.json().catch(() => null)));
+}
+
+// GET /v1/models: the cloud default and the pool's chat models, in OpenAI's
+// list shape (Anthropic's fields too: type, display_name, created_at).
+async function models(request, env) {
+  const who = await authorise(request, env);
+  if (who instanceof Response) return who;
+  const { chat: pool } = await poolModels(env).catch(() => ({ chat: new Set() }));
+  const ids = [...new Set([env.DEFAULT_MODEL, ...pool])];
+  const data = ids.map((id) => ({ id, object: 'model', type: 'model', display_name: id, created: 0, created_at: '2026-01-01T00:00:00Z', owned_by: 'visualia' }));
+  return json({ object: 'list', data, has_more: false, first_id: ids[0], last_id: ids.at(-1) });
 }
 
 async function usage(request, env) {
@@ -1060,9 +1192,10 @@ async function usage(request, env) {
   return json(results);
 }
 
+// The course key from `Authorization: Bearer`, or `x-api-key` (Anthropic's clients).
 async function identify(request, env) {
   const auth = request.headers.get('authorization') ?? '';
-  return personByKey(env, auth.startsWith('Bearer ') ? auth.slice(7).trim() : '');
+  return personByKey(env, auth.startsWith('Bearer ') ? auth.slice(7).trim() : request.headers.get('x-api-key') ?? '');
 }
 
 async function personByKey(env, key) {
