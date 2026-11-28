@@ -725,6 +725,12 @@ function imageSize(b) {
 // the caller's stream goes on (one chunk with `visualia.served_by` marks the
 // switch). Each part gets its own usage row: the pool part at $0 with
 // served_by = the worker's person id, the cloud part as usual.
+// An agent's turn (tools, or tool calls in the conversation) goes only to a
+// computer whose app takes tools, never a tab; its tool calls come whole at
+// the end. If its worker fails mid-turn, after words or calls went out, the
+// turn ends with an error instead of continuing on another model: a tool loop
+// can't be stitched from two models' halves, so the caller asks again
+// (plans/local-coding.md section 2, step 3: the studio's fallback).
 // The pool models a worker may serve, kept small on purpose: each one is a
 // promise about quality (and the Estonian check below knows the small one).
 // Tabs: qwen2.5-1.5b, qwen3-4b (WebLLM, apps/pool/public/join.html). Computers
@@ -763,6 +769,9 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
   let finish = 'stop';
   let servedModel = model;
   const usageOut = {};
+  const calls = []; // the answer's tool calls, put together from the stream
+  const agent = Array.isArray(input.tools) && input.tools.length > 0
+    || input.messages.some((m) => m?.role === 'tool' || m?.tool_calls);
 
   // Estonian free text skips the small model: it wrote no usable Estonian in
   // research/browser-models.md. With a schema (groups, titles) it stays.
@@ -791,13 +800,15 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
         let firstToken = null, done = false, error = null, deltas = 0, u = {};
         await relay(res.body, (r) => (reading = r), (e) => {
           if (e === '[DONE]') { done = true; return; }
+          // The worker is busy without words: tell the caller, so its connection stays up.
+          if (e === ':') { if (stream && !gone) writer.write(encoder.encode(': working\n\n')).catch(() => { gone = true; }); return; }
           if (e.pool_error) { error = e.pool_error; return; }
           if (e.usage) { u = e.usage; return; }
           const c = e.choices?.[0];
-          if (c?.delta?.content) {
+          if (c?.delta?.content || c?.delta?.tool_calls) {
             if (firstToken == null) firstToken = Date.now() - started;
-            text += c.delta.content;
-            deltas++;
+            if (c.delta.content) { text += c.delta.content; deltas++; }
+            if (c.delta.tool_calls) mergeCalls(calls, c.delta.tool_calls);
           }
           if (c?.finish_reason) finish = c.finish_reason;
           emit(e);
@@ -810,6 +821,11 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
         usageOut.completion_tokens = u.completion_tokens ?? deltas;
         if (done || gone) return { servedBy };
         reason = error;
+        if (agent && (text || calls.length)) {
+          const message = `the computer in the pool stopped mid-answer (${error}); ask again`;
+          emit({ error: { message } });
+          throw new Error(message);
+        }
       }
     }
 
@@ -835,11 +851,21 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
         messages, stream: true, stream_options: { include_usage: true },
       }, gateway);
       await relay(body, (r) => (reading = r), (e) => {
-        if (e === '[DONE]') return;
+        if (e === '[DONE]' || e === ':') return;
         if (e.usage) usage = readUsage(e);
         const c = e.choices?.[0];
         let content = c?.delta?.content ?? e.response;
         if (c?.finish_reason) finish = c.finish_reason;
+        // Tool calls, in OpenAI's delta shape or Workers AI's own ({ tool_calls: [{ name, arguments }] }).
+        const toolDeltas = c?.delta?.tool_calls ?? (Array.isArray(e.tool_calls) ? e.tool_calls.map((t, i) => ({
+          index: calls.length + i, id: `call_cloud_${calls.length + i}`, type: 'function',
+          function: { name: t.name, arguments: typeof t.arguments === 'string' ? t.arguments : JSON.stringify(t.arguments ?? {}) },
+        })) : null);
+        if (toolDeltas?.length) {
+          if (firstToken == null) firstToken = Date.now() - cloudStarted;
+          mergeCalls(calls, toolDeltas);
+          emit({ object: 'chat.completion.chunk', model: fallback, choices: [{ index: 0, delta: { tool_calls: toolDeltas }, finish_reason: null }] });
+        }
         if (!content && !c?.finish_reason) return;
         if (content && firstToken == null) {
           firstToken = Date.now() - cloudStarted;
@@ -877,11 +903,27 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
     const { servedBy } = await run();
     return json({
       object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: servedModel,
-      choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: finish }],
+      choices: [{
+        index: 0,
+        message: { role: 'assistant', content: calls.length && !text ? null : text, ...(calls.length ? { tool_calls: calls } : {}) },
+        finish_reason: calls.length ? 'tool_calls' : finish,
+      }],
       usage: usageOut, visualia: { served_by: servedBy, ...(servedBy === 'cloud' && reason ? { reason } : {}) },
     });
   } catch (err) {
     return json({ error: 'model call failed', detail: String(err?.message ?? err) }, 502);
+  }
+}
+
+// Tool-call fragments of a stream (OpenAI's delta.tool_calls, by index) into
+// whole calls: the name once, the arguments in pieces.
+function mergeCalls(calls, deltas) {
+  for (const d of deltas) {
+    const i = Number.isInteger(d?.index) ? d.index : calls.length;
+    const c = (calls[i] ??= { id: '', type: 'function', function: { name: '', arguments: '' } });
+    if (d.id) c.id = d.id;
+    if (d.function?.name && !c.function.name) c.function.name = d.function.name;
+    if (d.function?.arguments) c.function.arguments += d.function.arguments;
   }
 }
 
@@ -910,7 +952,7 @@ function looksEstonian(messages) {
 }
 
 // Reads a server-sent event stream and calls onEvent with each parsed event
-// (or the string '[DONE]'). onReader gets the reader, so it can be cancelled.
+// (or the string '[DONE]', or ':' for a comment line). onReader gets the reader, so it can be cancelled.
 async function relay(body, onReader, onEvent) {
   const reader = body.getReader();
   onReader(reader);
@@ -925,6 +967,7 @@ async function relay(body, onReader, onEvent) {
       while ((nl = buffer.indexOf('\n')) >= 0) {
         const line = buffer.slice(0, nl).trim();
         buffer = buffer.slice(nl + 1);
+        if (line.startsWith(':')) { onEvent(':'); continue; } // a comment: the sender is alive
         if (!line.startsWith('data:')) continue;
         const payload = line.slice(5).trim();
         if (payload === '[DONE]') { onEvent('[DONE]'); continue; }
