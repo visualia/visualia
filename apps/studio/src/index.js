@@ -10,6 +10,7 @@ import { thumb, WIDTHS } from './thumbs.js';
 import { fileHeaders, isText, manifestOf, previewSig, previewUrl, putManifest, rel, withReporter } from './files.js';
 import { PROMPTS, invalid } from './prompts.js';
 import { overview, csv } from './overview.js';
+import { tasks, routeOf, receipt, lastId } from './task.js';
 export { StudioAgent } from './agent.js';
 export { Class } from './class.js';
 export { Board } from './board.js';
@@ -123,6 +124,24 @@ export default {
         }
         return json({ error: 'not found' }, 404);
       }
+      // Task (task.html, src/task.js). A run goes to the gateway route the
+      // registry names for its kind, as the person, through Trusted.
+      //   GET  /api/task                      the kinds and their models, and the newest usage row's id
+      //   POST /api/task/<kind> { … }         the gateway's answer as it is
+      //   GET  /api/task/receipt?after=<id>   the person's usage rows since then
+      if (url.pathname.startsWith('/api/task')) {
+        if (!person) return json({ error: 'sign in first' }, 401);
+        const who = await env.DB.prepare('SELECT id AS person, school_id AS school, role FROM people WHERE id = ?').bind(person).first();
+        if (!who) return json({ error: 'not found' }, 404);
+        const kind = url.pathname.split('/')[3];
+        if (!kind && request.method === 'GET') return json({ tasks: tasks(), last: await lastId(env.DB, who) });
+        if (kind === 'receipt' && request.method === 'GET') return json({ rows: await receipt(env.DB, who, url.searchParams.get('after')) });
+        const route = routeOf(kind);
+        if (!route || request.method !== 'POST') return json({ error: 'not found' }, 404);
+        return env.GATEWAY.fetch(`https://gateway${route}`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body,
+        });
+      }
       // GET /thumb/<id>/<n>/<w>: a version's screenshot, top 3:4, WebP (thumbs.js). Same rules as files.
       const t = url.pathname.match(/^\/thumb\/(\w+)\/(\d+)\/(\d+)$/);
       if (t) {
@@ -148,6 +167,7 @@ export default {
       if (/^\/p\/[\w-]+\/?$/.test(url.pathname)) return page(env, request, '/project');
       if (/^\/board\/[\w-]+\/?$/.test(url.pathname)) return page(env, request, '/board');
       if (url.pathname === '/overview') return page(env, request, '/overview');
+      if (url.pathname === '/task') return page(env, request, '/task');
       // The usage page became Overview (plans/surfaces.md): old links still land.
       if (url.pathname === '/usage') return Response.redirect(`${url.origin}/overview`, 301);
       if (url.pathname === '/upscale') return page(env, request, '/upscale');

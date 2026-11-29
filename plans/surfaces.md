@@ -136,6 +136,18 @@ Overview replaces `usage`.
    models.json, and the pool's read-only status endpoint.
 2. **Overview:** replaces `usage`, and joins the live and finished job records.
 3. **Task:** replaces the tool pages, with the probe folded in.
+   *2026-11-29, first version built, not deployed:* `/task` (`task.html`,
+   `src/task.js`, `test/task-test.mjs`). The kinds and models come from the
+   registry (page and decide stay elsewhere), pool models show how many
+   computers offer them now (Overview's Now), each model shows what the repo
+   measured. A run goes to `POST /api/task/<kind>`, forwarded to the gateway
+   route the registry names. The receipt is read back from the usage rows
+   written since the run started (`/api/task/receipt?after=<id>`): where it
+   ran, seconds, measured energy, cost; a chat the pool started and a paid
+   model finished shows both parts. Earlier runs stay in the tab's memory, one
+   can be shown beside the current one. Not yet: the probe, reference
+   pictures, a conversation (chat is one turn), redirecting generate, cutout
+   and upscale (kept until Task is checked live).
 4. **Generate** the gateway routes and MCP tools from the registry
    (`mcp-hub`).
 5. **The teacher's admin actions:** pause a computer, the allowed models,
