@@ -14,10 +14,34 @@ template, the AI Estonia map, sound, keys; HARNO prep; in the afternoon the intr
 credits, MusicGen instrumentals for films and national songs) and 2026-11-20 (talk.html: a title-less first step,
 songs under the costumes and song grounds; then the talk day's live fixes; in the evening the white-out
 explained, plans for the talks, and Depth live on the pool).
-2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0; late: Overview live, Blender via MCP). Read this, then
+2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0; late: Overview live, Blender via MCP),
+2026-11-29 (the Task page built, not deployed). Read this, then
 `plans/README.md` (the board and backlog) and `worklog/2026-11.md`.
 
 ## Right now
+
+**2026-11-29: the Task page, built and committed, not deployed or pushed.**
+
+- **Not deployed:** the deploy of gateway and studio was refused by the permission check; run
+  `npm run deploy -w apps/gateway && npm run deploy -w apps/studio`, then check https://visualia.space/task live (a
+  chat on the pool, a picture, a cutout; the receipt should list the usage rows). Then push (`gh auth switch -u
+  kristjanjansen`).
+- **Dropped image models** (`68c2244`): SDXL, SDXL Lightning, Dreamshaper 8 LCM off Generate, the gateway and text.json.
+- **Task** (`/task`, surfaces step 3, `9e338e9`, `b172845`, `d1ffef9`; `plans/surfaces.md` step 3 has the detail):
+  three panes from the registry (`apps/studio/src/task.js`, `GET /api/task`), pool models with how many computers
+  offer them now, measured runs from models.json, a form per kind, `POST /api/task/<kind>` forwarded to the
+  registry's route, the receipt read back from the usage rows (`/api/task/receipt?after=<id>`), earlier runs in the
+  tab with one beside. Pictures go in through a drop zone, `.drop` in `packages/style/visualia.css` (after eccm's
+  `pictureDrop`), ready for cutout and upscale too. Test `apps/studio/test/task-test.mjs`.
+- **Checked only locally, without a successful run:** a leftover `wrangler dev` gateway from the `visualia-gw-dialects`
+  worktree held the dev registry name, so local calls hit its empty D1 ("unknown person"). The user stopped it
+  and restarted `npm run dev`; a full local run has not been done since. Local keys: `local-task-001` (student),
+  `local-teacher` (teacher), both in the local D1 only.
+- **Open on Task:** "The pool can't be reached right now" shows for any failed status call (say "The pool's state
+  can't be read right now"?, asked, no answer yet); the probe; reference pictures; chat is one turn; redirect
+  generate, cutout and upscale to Task once it works live; four picture models never tried from a page (P-Image,
+  Recraft V4.1 Flash, FLUX.3 klein, Nano Banana 2 Lite). Preprompts (ChilloutMix's negative, the klein upscale
+  instruction) stay on `/prompts`, editable by the teacher only; Task's intro links there.
 
 **2026-11-28, late: Overview live, Blender through MCP, DaVinci out.**
 
