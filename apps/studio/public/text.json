@@ -346,7 +346,7 @@
   "task-pool": "{n} computers in the pool now, {busy} busy.",
   "task-pool-empty": "No computers in the pool now.",
   "task-pool-unreachable": "The pool can't be reached right now.",
-  "task-measured": "Measured: {what}, on {on}.",
+  "task-measured": "Measured: {what}.",
   "task-m-seconds": "{s} s",
   "task-m-first": "first word after {s} s",
   "task-m-wh": "{wh} Wh",
@@ -417,5 +417,9 @@
   "task-for-upscale-flux-2-klein-9b": "Redraws the picture larger and invents detail. It follows the instruction below.",
   "task-for-upscale-flux-2-klein-4b": "Redraws the picture larger and invents detail, like klein 9B but cheaper.",
   "task-for-cutout-birefnet-lite": "The computer that does it sees your picture while it works. It is not kept there.",
-  "task-for-depth-depth-anything-v2-small": "Near is white, far is dark. Runs in a browser tab in the pool."
+  "task-for-depth-depth-anything-v2-small": "Near is white, far is dark. Runs in a browser tab in the pool.",
+  "task-drop": "Drop a picture here or choose a file",
+  "task-drop-hint": "PNG, JPEG or WebP. A large picture is made smaller before it is sent.",
+  "task-drop-again": "Drop or choose another to change it.",
+  "task-measured-on": "Measured: {what}, on {on}."
 }

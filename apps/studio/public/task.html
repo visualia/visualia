@@ -16,7 +16,7 @@
   ul.pick .what > b { font-weight: var(--bold); }
   ul#models { gap: var(--m); }
   form { display: grid; gap: var(--m); justify-items: start; }
-  form > label, form > .sizes { justify-self: stretch; }
+  form > label, form > .sizes, form > .drop { justify-self: stretch; }
   .sizes { display: flex; gap: var(--m); flex-wrap: wrap; }
   .go { display: flex; align-items: center; gap: var(--m); }
   .out { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--m); }
@@ -123,7 +123,8 @@ function measuredOf(m) {
   else if (x.firstTokenSeconds != null) what.push(t('task-m-first', { s: x.firstTokenSeconds }));
   const j = x.wh != null ? x.wh * 3600 : x.joules ?? x.joulesChip;
   if (j != null) what.push(t('task-m-wh', { wh: whOf(j) }));
-  return what.length ? t('task-measured', { what: what.join(', '), on: x.on ?? '' }) : '';
+  if (!what.length) return '';
+  return x.on ? t('task-measured-on', { what: what.join(', '), on: x.on }) : t('task-measured', { what: what.join(', ') });
 }
 
 function showModels() {
@@ -175,7 +176,7 @@ function showForm() {
     if (input.type === 'messages' || input.type === 'text') {
       fields.push(el('label', {}, el('span', { textContent: t(`task-in-${input.name}`) }), el('textarea', { id: 'in-text', rows: 4, required: true })));
     } else if (input.type === 'image') {
-      fields.push(el('label', {}, el('span', { textContent: t('task-in-image') }), el('input', { type: 'file', id: 'in-image', accept: 'image/png,image/jpeg,image/webp', required: true })));
+      fields.push(drop());
     } else if (input.type === 'size') {
       fields.push(el('div', { className: 'sizes' }, ...SIZES.map(([value, key], i) =>
         el('label', {}, el('input', { type: 'radio', name: 'size', value, checked: i === 0 }), el('span', { textContent: t(key) })))));
@@ -190,6 +191,31 @@ function showForm() {
     el('button', { type: 'submit', id: 'go', textContent: t('task-go'), disabled: !model }),
     el('span', { id: 'elapsed', className: 'quiet' })));
   $('form').replaceChildren(...fields);
+}
+
+// The picture's drop zone (visualia.css .drop): the file field covers it, the chosen picture shows beside the words.
+function drop() {
+  const img = el('img', { alt: '' });
+  const fig = el('figure', { hidden: true }, img);
+  const say = el('span', { textContent: t('task-drop') });
+  const hint = el('span', { className: 'quiet', textContent: t('task-drop-hint') });
+  const file = el('input', { type: 'file', id: 'in-image', accept: 'image/png,image/jpeg,image/webp', required: true, ariaLabel: t('task-in-image') });
+  const zone = el('div', { className: 'drop' }, fig, el('div', { className: 'words' }, say, hint), file);
+  let url = null;
+  file.addEventListener('change', () => {
+    const f = file.files[0];
+    if (url) URL.revokeObjectURL(url);
+    url = f ? URL.createObjectURL(f) : null;
+    img.src = url ?? '';
+    fig.hidden = !f;
+    say.textContent = f ? f.name : t('task-drop');
+    hint.textContent = f ? t('task-drop-again') : t('task-drop-hint');
+  });
+  const on = () => zone.classList.add('over'), off = () => zone.classList.remove('over');
+  zone.addEventListener('dragenter', on);
+  zone.addEventListener('dragleave', off);
+  zone.addEventListener('drop', off);
+  return zone;
 }
 
 async function instructionDefault() {
