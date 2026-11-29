@@ -14,10 +14,34 @@ template, the AI Estonia map, sound, keys; HARNO prep; in the afternoon the intr
 credits, MusicGen instrumentals for films and national songs) and 2026-11-20 (talk.html: a title-less first step,
 songs under the costumes and song grounds; then the talk day's live fixes; in the evening the white-out
 explained, plans for the talks, and Depth live on the pool).
-2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0). Read this, then
+2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0; late: Overview live, Blender via MCP). Read this, then
 `plans/README.md` (the board and backlog) and `worklog/2026-11.md`.
 
 ## Right now
+
+**2026-11-28, late: Overview live, Blender through MCP, DaVinci out.**
+
+- **Deployed:** gateway `89ba2b19`, studio `e668780f`, MCP `9b1a998b`. `/overview` (surfaces step 2) replaces
+  `/usage` (301): the pool now (5 s), totals by kind and model (measured energy apart from estimated ranges, dollars),
+  me, each person's totals for the teacher only, what is kept (tested against the migrations), CSV export. It closed a
+  live gap: the old usage page and MCP `usage_summary` showed every person's rows to everyone. Checked live as
+  eka-test-001 (no per-person section, CSV own rows only). Scripted sign-in needs `origin: https://visualia.space`.
+- **Blender on the M1** (5.3.0, official Blender Lab MCP, headless:
+  `blender -b --online-mode --command blender_mcp --host 127.0.0.1 --port 9876`; `~/design-lab/blender-run.sh`):
+  the turntable task passed with DeepSeek through the gateway (OpenCode 104 s / $0.025, Codex 296 s / $0.044) and
+  failed with local Qwen 9B (removed import operator). Codex needs `default_tools_approval_mode = "approve"` on the
+  Blender server or it refuses the code tool. Results in `plans/design-tools-lab.md` ("Runs 2026-11-28").
+  Blender is disabled again in both agents' configs on the M1.
+- **DaVinci Resolve:** free 21.1 can't be scripted from outside (Studio only, $295 once, ships its own MCP). Options:
+  buy Studio, EKA film-department licences, or ffmpeg as a pool job.
+- **Trip** (other repo, pushed to `c572fc1`): PlanetScale-only; local dev on a small seed from prod
+  (`db/seed_refresh.mjs`, `trip-seed-db` on :5433); `place_aliases` loaded to prod; the full old local DB archived at
+  `~/personal/trip-archive/` plus a copy on the M1 (`~/trip-archive/`), the 10.9 GB volume removed.
+- **Work Mac disk:** 3 GB free in the morning, about 46 GB now (Docker prune, 45 obsolete EDS/CSSP worktrees,
+  trip volume). 17 August cssp-ui worktrees with unpushed commits were kept.
+- **Open:** Task page (surfaces step 3); MCP job tools with Tasks + `get_job` + R2 upload links (mcp-hub update);
+  EKA IT and lab questions (`plans/expert-centre.md`); ThreatLocker on the work Mac (Enefit IT; a Developer ID
+  signature); `pool/gemma4-26b` needs a 32 GB pool computer.
 
 **2026-11-28: EKA design MA research, plans, and agents through the pool, deployed.** Read `worklog/2026-11.md`
 (2026-11-28) and the new plans first: `surfaces` (Make, Task, Overview, Pool, Connect over one job registry),
