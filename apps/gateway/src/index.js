@@ -371,7 +371,7 @@ async function decide(request, env, trusted = null) {
 // tried when one fails (klein 9B answered "3043: Internal server error" about
 // 1 call in 3 on 2026-11-09). Input shapes:
 //   multipart  FLUX.2 on Workers AI (prompt, width, height as a form)
-//   json       the SDXL-era and Leonardo models (prompt, width, height, num_steps)
+//   json       the Leonardo models (prompt, width, height, num_steps)
 //   schnell    FLUX.1 schnell (prompt and steps only, always 1024x1024)
 //   catalog    other companies' models through Cloudflare's catalog, each with
 //              its own fields (`fields`); they need AI Gateway credits
@@ -399,10 +399,6 @@ const IMAGE_MODELS = {
   'flux-1-schnell': { id: '@cf/black-forest-labs/flux-1-schnell', input: 'schnell', steps: 4, neurons: (w, h) => TILES(w, h) * 4.8 + 4 * 9.6 },
   'phoenix-1.0': { id: '@cf/leonardo/phoenix-1.0', input: 'json', steps: 25, neurons: (w, h) => TILES(w, h) * 530 + 25 * 10 },
   'lucid-origin': { id: '@cf/leonardo/lucid-origin', input: 'json', steps: 25, neurons: (w, h) => TILES(w, h) * 636 + 25 * 12 },
-  // The old ones: Workers AI retires them on 2026-11-20 (pricing page).
-  'sdxl': { id: '@cf/stabilityai/stable-diffusion-xl-base-1.0', input: 'json', steps: 20 },
-  'sdxl-lightning': { id: '@cf/bytedance/stable-diffusion-xl-lightning', input: 'json', steps: 4 },
-  'dreamshaper-8-lcm': { id: '@cf/lykon/dreamshaper-8-lcm', input: 'json', steps: 8 },
   // Other companies' models, cheapest first (research/models-2026-10.md).
   // `refs`: the field that takes reference pictures (see REFERENCES below).
   'p-image': { id: 'pruna/p-image', input: 'catalog', usd: () => 0.005, fields: (w, h) => ({ aspect_ratio: 'custom', width: w, height: h }) },
