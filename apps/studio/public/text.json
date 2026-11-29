@@ -411,7 +411,7 @@
   "task-for-chat-gemini-3.8-flash": "Answers all at once, not word by word.",
   "task-for-chat-claude-sonnet-5.5": "Answers all at once, not word by word.",
   "task-for-picture-flux-1-schnell": "Always square.",
-  "task-for-picture-chilloutmix": "A 2023 community model, at most 512 px. Also told to avoid nudity.",
+  "task-for-picture-chilloutmix": "A 2023 community model, at most 512 px.",
   "task-for-upscale-upscale-fast": "Four times larger.",
   "task-for-upscale-upscale-quality": "Four times larger, with more detail, slower.",
   "task-for-upscale-flux-2-klein-9b": "Redraws the picture larger and invents detail. It follows the instruction below.",
