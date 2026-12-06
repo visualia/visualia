@@ -15,10 +15,15 @@ credits, MusicGen instrumentals for films and national songs) and 2026-11-20 (ta
 songs under the costumes and song grounds; then the talk day's live fixes; in the evening the white-out
 explained, plans for the talks, and Depth live on the pool).
 2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0; late: Overview live, Blender via MCP),
-2026-11-29 (the Task page built, not deployed). Read this, then
+2026-11-29 (the Task page built, not deployed), 2026-12-06 (Task deployed). Read this, then
 `plans/README.md` (the board and backlog) and `worklog/2026-11.md`.
 
 ## Right now
+
+**2026-12-06: the Task page deployed and pushed** (gateway `642f14e8`, studio `ca2c61f0`). Checked live as
+eka-test-001: chat, pool chat falling back to the cloud, a picture, the receipt. **Open:** run cutout, upscale and
+depth with the M1 online (the pool was empty); then redirect Generate, cutout and upscale to Task. Local sign-in key
+for `local-task-001` is `local-task-check` (local D1 only). Details in `worklog/2026-12.md`.
 
 **2026-11-29: the Task page, built and committed, not deployed or pushed.**
 
