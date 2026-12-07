@@ -27,9 +27,12 @@ Update, then Get "Remove background" (224 MB), then a cutout on https://visualia
 start after a restart (open it, or turn on its start-at-login). Details in `worklog/2026-12.md`.
 
 **2026-12-06: the Task page deployed and pushed** (gateway `642f14e8`, studio `ca2c61f0`). Checked live as
-eka-test-001: chat, pool chat falling back to the cloud, a picture, the receipt. **Open:** run cutout, upscale and
-depth with the M1 online (the pool was empty); then redirect Generate, cutout and upscale to Task. Local sign-in key
-for `local-task-001` is `local-task-check` (local D1 only). Details in `worklog/2026-12.md`.
+eka-test-001: chat, pool chat falling back to the cloud, a picture, the receipt; on 2026-12-07 also pool chat on the
+M1, upscale and depth on a browser tab. **Open on Task:** cutout (after 0.5.1 above); then redirect Generate, cutout
+and upscale to Task; "The pool can't be reached right now" for any failed status call (say "The pool's state can't be
+read right now"?, asked, no answer); the probe; reference pictures; chat is one turn; P-Image, Recraft V4.1 Flash,
+FLUX.3 klein, Nano Banana 2 Lite never tried from a page. Local sign-in key for `local-task-001` is
+`local-task-check` (local D1 only). Details in `worklog/2026-12.md`.
 
 **2026-11-29: the Task page, built and committed, not deployed or pushed.**
 
