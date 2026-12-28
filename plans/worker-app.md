@@ -239,8 +239,11 @@ base64 PNG, recorded at $0 with energy and served by. No computer online:
 2. ~~**macmon**~~: linked in as a library (2026-10-23, above).
 3. **Signing and notarisation** in GitHub Actions (tag → build → sign with a
    Developer ID → notarise → attest → release); needs the signing identity
-   (`pool.md` open question 3). Then a login item ("Join when this computer
-   starts") with `--join`.
+   (`pool.md` open question 3). Start with the computer is **parked**
+   (2026-12-28): the app made a login item on its own whenever a key was
+   saved, and kept starting a build-folder copy on the work Mac at login.
+   Removed from the app (plugin, command, window call); `--join` stays.
+   If it comes back, it is a choice in the window, off by default.
 4. **Updates, the rest** (the first slice is built, above):
    - **Live:** create the R2 bucket `visualia-pool-app`, deploy the pool
      (`npm run deploy` in `apps/pool`), publish 0.3.0
