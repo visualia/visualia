@@ -75,6 +75,10 @@ expect('kivid no map', importMapCheck({ ...stones, 'index.html': page('') }, ['i
 const poster = 'Eesti Kunstiakadeemia Avatud uste päev 14. märts 12–18 Põhja pst 7, Tallinn';
 expect('plakat all facts', factCheck(task.plakat.facts, poster).missing, []);
 expect('plakat hyphen for en dash', factCheck(task.plakat.facts, poster.replace('12–18', '12-18')).missing, ['12–18']);
+expect('plakat hours with minutes and spaces', factCheck(task.plakat.facts, poster.replace('12–18', '12:00 – 18:00')).missing, []);
+expect('plakat hours with spaces', factCheck(task.plakat.facts, poster.replace('12–18', '12 – 18')).missing, []);
+expect('plakat other minutes are another time', factCheck(task.plakat.facts, poster.replace('12–18', '12:30 – 18:00')).missing, ['12–18']);
+expect('plakat hyphen with minutes', factCheck(task.plakat.facts, poster.replace('12–18', '12:00 - 18:00')).missing, ['12–18']);
 expect('plakat decomposed õ still matches', factCheck(task.plakat.facts, poster.normalize('NFD')).missing, []);
 expect('plakat line break inside a fact', factCheck(task.plakat.facts, poster.replace('14. märts', '14.\n märts')).missing, []);
 expect('plakat poster.html instead of index.html', judge(task.plakat, { 'plakat.html': page(poster) }, { 'plakat.html': { ...good, text: poster } }).pass, true);

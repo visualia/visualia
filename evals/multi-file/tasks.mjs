@@ -141,7 +141,8 @@ export const isRed = ([r, g, b]) => r >= 150 && g <= 90 && b <= 90;
 // case is free: a poster may set its facts in capitals; the words, digits and dashes are not
 export function factCheck(facts, text) {
   const low = (x) => x.normalize('NFC').toLocaleLowerCase('et');
-  const t = low(text).replace(/\s+/g, ' ');
+  // A range of whole hours may be written 12:00 – 18:00 or 12 – 18: the same fact as 12–18. A hyphen is still not an en dash.
+  const t = low(text).replace(/\s+/g, ' ').replace(/\b(\d{1,2})(?::00)? ?– ?(\d{1,2})(?::00)?\b/g, '$1–$2');
   const missing = facts.filter((f) => !t.includes(low(f)));
   return { found: facts.length - missing.length, of: facts.length, missing };
 }

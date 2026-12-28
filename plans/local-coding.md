@@ -457,5 +457,23 @@ run 1 was 0.40.8). Energy is chip net of idle (macmon). MEASURED.
   12–47 s before the first token of each step. A candidate for a slow, careful pass; not the default.
 - Nemotron never called a tool, though Ollama lists `tools` for the build. Its template stops on `<think>`, a possible
   cause (INFERRED). Untried: NVIDIA's own build. Check that a build makes a tool call before a full download.
-- **Gemma 4 26B stays the local model for join A on the M2.** Not yet: Gemma rerun on 0.40.26 (run 1 was 0.40.8),
-  Qwen4-35B-A3B (its 32 GB build needs llama.cpp with the SSD).
+- **Gemma 4 26B stays the local model for join A on the M2.**
+
+Gemma 4 26B again, and Inkling 2 Mini (26B, about 5B active), same day, same setup:
+
+| task | gemma4:26b on 0.40.26 | inkling-2-mini (Ollama, 19 GB) |
+| --- | --- | --- |
+| spiraal | pass, 34 s, 0.51 kJ, 60 °C | pass, 61 s, 1.2 kJ, 75 °C |
+| punane | pass, 6 s, 0.11 kJ | pass, 17 s, 0.38 kJ |
+| viga | pass, 3 steps (rewrote its own fix), 12 s, 0.21 kJ | pass, 17 s, 0.35 kJ |
+| kivid | **pass** (jsdelivr this time), 273 s, 0.88 kJ, 50 °C | stopped by the 85 °C guard, 109 s, 2.4 kJ, main.js never written |
+| plakat | fail on the check: hours set as "12:00 – 18:00" | not run (the guard stopped the set) |
+
+- Gemma's kivid miss in run 1 was not a fixed habit; one run each, so it may be luck.
+- The plakat check now reads a range of whole hours written `12:00 – 18:00` or `12 – 18` as `12–18`; a hyphen still
+  fails (`tasks-test.mjs`). Gemma's poster passes it.
+- Unexplained: Gemma's kivid step 1 took 268 s for 1510 tokens at 45 °C, and plakat waited 62 s and 116 s for a first
+  token (one step measured 0 J). Not seen in run 1; memory was 91 % free. A second run would show if it repeats.
+- Inkling makes valid tool calls but runs hotter and at 2–3× Gemma's energy, with 6–36 s to the first token.
+- Not yet: Qwen4-35B-A3B (smallest build 28.8 GB, larger than the GPU's 24 GB; Ollama's is 37 GB), so it waits for a
+  machine with more memory. Nemotron from another community build (mradermacher i1-IQ4_XS) is running.
