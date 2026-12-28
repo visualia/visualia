@@ -437,3 +437,25 @@ Energy is chip net of idle (macmon). Checks ran in the installed Chrome. MEASURE
   this Mac without passing 85 °C. **Gemma 4 26B is the local model for join A on the M2.** Qwen 27B drops out here.
 - One check was wrong and was fixed (case in facts); the kivid fail is a real instruction miss.
 - Not yet: second runs, OpenCode as the harness, Inkling 2 Mini (needs about 14 GB more disk).
+
+## Run 2 (2026-12-28): Meta's Muse Glimmer 30B and NVIDIA's Nemotron Cascade-3, on the M2
+
+Same harness and checks as run 1, one run each, `OLLAMA_CONTEXT_LENGTH=16384`, but on **Ollama 0.40.26** (Homebrew;
+run 1 was 0.40.8). Energy is chip net of idle (macmon). MEASURED.
+
+| task | muse-glimmer:30b (Q4, llama.cpp) | muse-glimmer:30b-mlx | Nemotron Cascade-3 30B-A3B (bartowski Q4_0) |
+| --- | --- | --- | --- |
+| spiraal | stopped by the 85 °C guard after step 1 (101 s, 62 s before the first token, 2.4 kJ) | pass, 2 steps, 83 s, 2.0 kJ, 72 °C | fail: text only, no tool call, 19 s, 0.29 kJ |
+| punane | not run | pass, 26 s, 0.60 kJ | fail: text only, 5 s |
+| viga | not run | pass, 29 s, 0.36 kJ | fail: text only, 3 s |
+| kivid | not run | **pass**, 107 s, 2.5 kJ, 81 °C | fail: text only, 20 s, 0.70 kJ |
+| plakat | not run | pass, 59 s, 1.4 kJ, 79 °C | fail: ran to 8000 tokens of text, 169 s, 2.8 kJ, 83 °C |
+
+- The engine decided Glimmer's result: the same dense 30B overheats on llama.cpp and passes on MLX. A dense model on
+  this Mac is tried as its `-mlx` build.
+- Glimmer MLX is the first local model to pass all five, kivid included, at 2 to 5 times Gemma's time and energy, and
+  12–47 s before the first token of each step. A candidate for a slow, careful pass; not the default.
+- Nemotron never called a tool, though Ollama lists `tools` for the build. Its template stops on `<think>`, a possible
+  cause (INFERRED). Untried: NVIDIA's own build. Check that a build makes a tool call before a full download.
+- **Gemma 4 26B stays the local model for join A on the M2.** Not yet: Gemma rerun on 0.40.26 (run 1 was 0.40.8),
+  Qwen4-35B-A3B (its 32 GB build needs llama.cpp with the SSD).
