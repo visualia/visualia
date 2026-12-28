@@ -45,6 +45,8 @@
       <p class="quiet" id="from" hidden></p>
       <p class="quiet" id="remixes" hidden></p>
       <p id="visibility-line" hidden><a href="#" id="visibility"></a></p>
+      <p id="page-model-line" hidden><label><span data-text="page-model"></span> <select id="page-model"></select></label></p>
+      <p class="quiet" id="page-model-note" data-text="page-model-note" hidden></p>
       <p class="quiet" id="filelist" hidden></p>
     </header>
     <div class="turns" id="turns"></div>
@@ -129,6 +131,25 @@ $('visibility').addEventListener('click', async (e) => {
   if (r.ok) { preview = (await (await fetch(`/api/projects/${id}`)).json()).preview; if (current) await showVersion(current); }
 });
 
+// The owner decides who makes the pages: a paid service, or a computer in the pool.
+function showPageModel() {
+  $('page-model-line').hidden = owner !== me;
+  $('page-model-note').hidden = owner !== me || !project.page_model;
+}
+$('page-model').replaceChildren(...[null, ...(project.page_models ?? [])].map((m) => {
+  const o = document.createElement('option');
+  o.value = m ?? '';
+  o.textContent = m ? t(`page-model-${m.split('/').pop()}`) : t('page-model-default');
+  o.selected = (project.page_model ?? null) === m;
+  return o;
+}));
+showPageModel();
+$('page-model').addEventListener('change', async (e) => {
+  const model = e.target.value || null;
+  const r = await fetch(`/api/projects/${id}/page-model`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }) });
+  if (r.ok) { project.page_model = model; showPageModel(); } else { $('status').textContent = (await r.json()).error; e.target.value = project.page_model ?? ''; }
+});
+
 $('restore').addEventListener('click', (e) => { e.preventDefault(); send({ type: 'restore', version: current }); });
 
 let turns = [], current = 0, streaming = false, lastRender = 0, problems = [], autoFixes = 0, problemTimer;
@@ -203,6 +224,8 @@ ws.onmessage = async (e) => {
     if (t) { t.fit = m.fit; drawTurns(); }
   } else if (m.type === 'error') {
     setBusy(false); $('status').textContent = m.text;
+  } else if (m.type === 'model') {
+    setBusy(true, t('page-model-switched'));
   } else if (m.type === 'private') {
     revoke();
   } else if (m.type === 'busy') {

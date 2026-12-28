@@ -12,6 +12,7 @@ import { PROMPTS, invalid } from './prompts.js';
 import { overview, csv } from './overview.js';
 import { tasks, routeOf, receipt, lastId } from './task.js';
 export { StudioAgent } from './agent.js';
+import { POOL_PAGE_MODELS } from './agent.js';
 export { Class } from './class.js';
 export { Board } from './board.js';
 
@@ -249,7 +250,7 @@ async function api(request, url, env, person) {
     const seen = s && s.school_id === school && (s.visibility === 'class' || s.person_id === person);
     const from = project.from_project ? { id: seen ? s.id : null, title: seen ? s.title : null, owner: s?.person_id ?? null, version: project.from_version } : null;
     return json({
-      ...project, me: person, url: project.published_version ? publicUrl(env, project) : null, from, remixes: remixes.results[0].n,
+      ...project, me: person, page_models: POOL_PAGE_MODELS, url: project.published_version ? publicUrl(env, project) : null, from, remixes: remixes.results[0].n,
       preview: await previewUrl(env, id, 0, project.visibility),
     });
   }
@@ -285,6 +286,16 @@ async function api(request, url, env, person) {
     if (!obj) return json({ error: 'no such file' }, 404);
     // On the studio's origin: never as a page, so plain text (or bytes), sandboxed.
     return new Response(obj.body, { headers: { 'content-type': isText(f.type) ? 'text/plain; charset=utf-8' : 'application/octet-stream', 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff' } });
+  }
+
+  // POST /api/projects/:id/page-model  { model: null | one of POOL_PAGE_MODELS }  -> the owner's choice
+  // of who makes the pages: null is the studio's PAGE_MODEL, a pool model a computer in the pool.
+  if (parts[3] === 'page-model' && request.method === 'POST') {
+    if (project.person_id !== person) return json({ error: 'Only the owner can change this.' }, 403);
+    const { model = null } = await request.json().catch(() => ({}));
+    if (model !== null && !POOL_PAGE_MODELS.includes(model)) return json({ error: 'not a page model' }, 400);
+    await env.DB.prepare('UPDATE projects SET page_model = ? WHERE id = ?').bind(model, id).run();
+    return json({ page_model: model });
   }
 
   // POST /api/projects/:id/visibility  { visibility: 'private' | 'class' }  -> the owner's choice.

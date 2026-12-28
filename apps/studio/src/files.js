@@ -17,6 +17,9 @@ export function collector() {
     if (c?.delta?.content) out.text += c.delta.content;
     else if (typeof e.response === 'string') out.text += e.response;
     if (c?.finish_reason) out.finish = c.finish_reason;
+    // The gateway's own events: the pool's computer stopped mid-turn, or a paid model took the turn over.
+    if (e.error && !c) out.error = String(e.error.message ?? e.error);
+    if (e.visualia?.model) out.served = e.visualia.model;
     for (const t of c?.delta?.tool_calls ?? []) {
       const i = t.index ?? 0;
       let call = byIndex.get(i);

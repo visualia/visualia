@@ -23,6 +23,10 @@ const SHOT = { width: 375, height: 812, deviceScaleFactor: 2 };
 const ROOT = '/workspace';
 const MAX_STEPS = 6;
 const FALLBACK = '@cf/google/gemma-4-26b-a4b-it'; // when PAGE_MODEL answers 429
+// Page models a project's owner may pick instead of PAGE_MODEL: a computer in the pool
+// makes the pages (plans/local-coding.md section 2). The pool's own models.
+export const POOL_PAGE_MODELS = ['pool/gemma4-26b', 'pool/qwen3.5-9b'];
+const gemma = (m) => /gemma/i.test(m ?? '');
 const WRITES = new Set(['write', 'edit', 'delete']);
 
 export class StudioAgent extends Agent {
@@ -102,7 +106,7 @@ export class StudioAgent extends Agent {
   // `problems`: a fix request, the errors the preview reported. The words
   // added to the model calls are the owner's school's (prompts.js).
   async run(text, person, problems = null) {
-    const found = await this.env.DB.prepare('SELECT p.id, p.person_id, p.visibility, o.school_id FROM projects p JOIN people o ON o.id = p.person_id WHERE p.id = ?').bind(this.name).first();
+    const found = await this.env.DB.prepare('SELECT p.id, p.person_id, p.visibility, p.page_model, o.school_id FROM projects p JOIN people o ON o.id = p.person_id WHERE p.id = ?').bind(this.name).first();
     if (!found) return this.send({ type: 'error', text: 'Project not found.' });
     const project = { id: found.id, owner: found.person_id, person_id: person, visibility: found.visibility };
     const P = await promptsFor(this.env, found.school_id);
@@ -124,18 +128,32 @@ export class StudioAgent extends Agent {
     const { tools, execute } = createPiTools({ workspace: this.workspace, root: ROOT, exec: {} });
     const declared = tools.map((t) => relative(t, P['page-path']));
 
-    let model = this.env.PAGE_MODEL, changed = false, error = null, steps = 0, calls = 0;
+    let model = POOL_PAGE_MODELS.includes(found.page_model) ? found.page_model : this.env.PAGE_MODEL;
+    let changed = false, error = null, steps = 0, calls = 0;
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
         steps++;
         // Gemma writes all files in one reply, path first, only when a tool is required.
-        let res = await this.complete(project, model, messages, declared, model === FALLBACK && step === 0 ? 'required' : 'auto');
+        const choice = () => (gemma(model) && step === 0 ? 'required' : 'auto');
+        let res = await this.complete(project, model, messages, declared, choice());
         if (res.status === 429 && model !== FALLBACK) {
           model = FALLBACK;
-          res = await this.complete(project, model, messages, declared, step === 0 ? 'required' : 'auto');
+          res = await this.complete(project, model, messages, declared, choice());
         }
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `gateway ${res.status}`);
-        const out = await this.relayTools(res);
+        let out = await this.relayTools(res);
+        // The pool's computer stopped mid-step: a tool loop can't join two models' halves,
+        // so this step starts again on PAGE_MODEL, and the rest of the turn stays there.
+        if (out.error && model.startsWith('pool/')) {
+          model = this.env.PAGE_MODEL;
+          this.send({ type: 'model', model, reason: out.error });
+          res = await this.complete(project, model, messages, declared, choice());
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `gateway ${res.status}`);
+          out = await this.relayTools(res);
+        }
+        if (out.error) throw new Error(out.error);
+        // No computer in the pool could take it: the gateway gave the step to a paid model.
+        if (out.served && out.served !== model) model = out.served;
         if (out.text.trim()) this.send({ type: 'note', text: out.text.trim() });
         const todo = out.calls.map((c) => {
           let args = null;
@@ -153,7 +171,7 @@ export class StudioAgent extends Agent {
           if (!c.args) {
             r = { isError: true, text: P['page-cut-off'] };
           } else {
-            const before = c.name === 'edit' && model === FALLBACK && path ? await this.readText(path) : null;
+            const before = c.name === 'edit' && gemma(model) && path ? await this.readText(path) : null;
             const done = await execute({ id: c.id, name: c.name, arguments: c.args });
             r = { isError: done.isError, text: done.content.map((x) => x.text ?? '').join('\n') };
             const harm = before != null && !r.isError && editHarm(path, before, (await this.readText(path)) ?? '', text);
