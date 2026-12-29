@@ -15,25 +15,26 @@ credits, MusicGen instrumentals for films and national songs) and 2026-11-20 (ta
 songs under the costumes and song grounds; then the talk day's live fixes; in the evening the white-out
 explained, plans for the talks, and Depth live on the pool).
 2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0; late: Overview live, Blender via MCP),
-2026-11-29 (the Task page built, not deployed), 2026-12-06 (Task deployed), 2026-12-07 (Remove background built, app 0.5.1 not published). Read this, then
+2026-11-29 (the Task page built, not deployed), 2026-12-06 (Task deployed), 2026-12-07 (Remove background built), 2026-12-29 (app 0.5.2 published). Read this, then
 `plans/README.md` (the board and backlog) and `worklog/2026-11.md`.
 
 ## Right now
 
 **2026-12-29: local models make a project's pages, deployed.** Migration 0015 live, studio `d7495c12`. The project page
 has "Pages made by" (owner only): a paid service, or Gemma 4 26B / Qwen 3.5 9B in the pool, with a fall back to the paid
-service. Not yet tried with a real pool app: next, the M1 serving `pool/qwen3.5-9b` on a test project. Pool app
-autostart removal is on visualia-pool `app-no-autostart`, CI green, not merged. Details in `plans/local-coding.md`.
+service. Not yet tried with a real pool app: next, the M1 serving `pool/qwen3.5-9b` on a test project. Details in
+`plans/local-coding.md`.
 
-**2026-12-07: Remove background built; app 0.5.1 signed, not published.** Publish it from `visualia-pool/app`:
-`node publish-update.mjs --notes "Remove background is new: get it in the list, and this computer removes the background
-from pictures for everyone in the pool."` (the signed archive is in `app/target/release/bundle/macos/`). Then on the M1:
-Update, then Get "Remove background" (224 MB), then a cutout on https://visualia.space/task. The M1's pool app does not
-start after a restart (open it, or turn on its start-at-login). Details in `worklog/2026-12.md`.
+**2026-12-29: app 0.5.2 published for Macs with Apple Silicon** (visualia-pool `e15c23e`): Remove background, and no start
+with the computer. Built by CI, since ThreatLocker kills Rust build scripts on the work Mac; signed for updates there
+from the `visualia-pool-macos` artifact, then `publish-update.mjs`. Not yet run on a real Mac. Then on the M1: Update,
+remove its old login item by hand, Get "Remove background" (224 MB), then a cutout on https://visualia.space/task.
+To go back, put `app/target/release/bundle/macos/latest-before-0.5.2.json` (work Mac only) up as `latest.json`.
+A second teacher account, `eka-teacher-2`, exists for the co-lecturer.
 
 **2026-12-06: the Task page deployed and pushed** (gateway `642f14e8`, studio `ca2c61f0`). Checked live as
 eka-test-001: chat, pool chat falling back to the cloud, a picture, the receipt; on 2026-12-07 also pool chat on the
-M1, upscale and depth on a browser tab. **Open on Task:** cutout (after 0.5.1 above); then redirect Generate, cutout
+M1, upscale and depth on a browser tab. **Open on Task:** cutout (after 0.5.2 above); then redirect Generate, cutout
 and upscale to Task; "The pool can't be reached right now" for any failed status call (say "The pool's state can't be
 read right now"?, asked, no answer); the probe; reference pictures; chat is one turn; P-Image, Recraft V4.1 Flash,
 FLUX.3 klein, Nano Banana 2 Lite never tried from a page. Local sign-in key for `local-task-001` is
