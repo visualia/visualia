@@ -1,10 +1,10 @@
 ---
-status: idea
+status: building
 ---
 
 # Local coding: local models in the page creator, and other harnesses on a studio project
 
-Written 2026-11-22. Nothing built, installed, downloaded or run for it. **READ** = read on the cited page.
+Written 2026-11-22. Since then: tools through the pool and the worker app built 2026-11-28 (pool `cec14c1`, app 0.5.0); runs 1 and 2 measured (below); the studio's page model setting built and deployed 2026-12-29 (studio `074dd84`, version `d7495c12`). The rest of this header is as written on 2026-11-22: **READ** = read on the cited page.
 **VERIFIED (code)** = checked in this repository's files today. **INFERRED** = reasoned from those. Nothing about a
 harness or a model was tried on a machine here.
 
@@ -476,4 +476,31 @@ Gemma 4 26B again, and Inkling 2 Mini (26B, about 5B active), same day, same set
   token (one step measured 0 J). Not seen in run 1; memory was 91 % free. A second run would show if it repeats.
 - Inkling makes valid tool calls but runs hotter and at 2–3× Gemma's energy, with 6–36 s to the first token.
 - Not yet: Qwen4-35B-A3B (smallest build 28.8 GB, larger than the GPU's 24 GB; Ollama's is 37 GB), so it waits for a
-  machine with more memory. Nemotron from another community build (mradermacher i1-IQ4_XS) is running.
+  machine with more memory.
+- Nemotron, second community build (mradermacher i1-IQ4_XS): it made a tool call on a one-request check, then answered
+  in plain text on all five tasks under the harness prompt. 0 of 5 again, so the model, not the conversion. Deleted.
+
+### Qwen 3.5 9B, the class that fits a 16 GB Mac (run here on the M2, Ollama 0.40.26)
+
+| Task | Result | Energy | GPU peak |
+|---|---|---|---|
+| spiraal | fail: p5.js code, nothing visible | 0.90 kJ | 72 °C |
+| punane | pass | 0.24 kJ | |
+| viga | pass | 0.18 kJ | |
+| kivid | pass | 1.0 kJ | 77 °C |
+| plakat | fail: "Kunstiakadeemia" only in the `<title>` | 0.37 kJ | |
+
+- 3 of 5, both fails real mistakes. Dense, so all 9B parameters work on each word: hotter and costlier than Gemma's
+  4B active. On the 16 GB M1 expect slower pages. Usable for small changes; whole pages go to Gemma or a paid model.
+
+## Step 4 built (2026-12-29): a project's pages made by a computer in the pool
+
+- The owner picks "Pages made by": a paid service (default, `PAGE_MODEL`), `pool/gemma4-26b` or `pool/qwen3.5-9b`.
+  Column `projects.page_model` (migration 0015, applied live 2026-12-29).
+- No pool computer before the first token: the gateway's existing fallback serves the step, and the studio keeps the
+  rest of the turn on that model. The computer leaves mid-step: the studio redoes the step on `PAGE_MODEL` and says so.
+- Gemma's guards (tool call required on step 0, the edit guard) now apply to any Gemma, pool or paid.
+- Checked locally (`npm run dev` with a stand-in pool computer passing jobs to Ollama): pool Gemma made version 1 in
+  17 s; worker left mid-step, DeepSeek redid it in 4 s; no worker, DeepSeek in 3 s. Not checked: the screenshot step
+  (local browser would not start), and a real pool app. Next: a live turn with the M1 serving `pool/qwen3.5-9b`.
+

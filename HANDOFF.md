@@ -20,6 +20,11 @@ explained, plans for the talks, and Depth live on the pool).
 
 ## Right now
 
+**2026-12-29: local models make a project's pages, deployed.** Migration 0015 live, studio `d7495c12`. The project page
+has "Pages made by" (owner only): a paid service, or Gemma 4 26B / Qwen 3.5 9B in the pool, with a fall back to the paid
+service. Not yet tried with a real pool app: next, the M1 serving `pool/qwen3.5-9b` on a test project. Pool app
+autostart removal is on visualia-pool `app-no-autostart`, CI green, not merged. Details in `plans/local-coding.md`.
+
 **2026-12-07: Remove background built; app 0.5.1 signed, not published.** Publish it from `visualia-pool/app`:
 `node publish-update.mjs --notes "Remove background is new: get it in the list, and this computer removes the background
 from pictures for everyone in the pool."` (the signed archive is in `app/target/release/bundle/macos/`). Then on the M1:
