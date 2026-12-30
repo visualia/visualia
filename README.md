@@ -8,6 +8,8 @@
 Interactive learning in the browser, since 2020. Now a shared canvas and studio
 for learning and making with AI, run per school.
 
+<img src=".github/task.png" alt="The Task page: one prompt run on two image models, the results side by side, and a receipt with the time and cost of each" width="800">
+
 ```
 apps/gateway/     AI gateway Worker: identity, routing, usage, dashboard; every model call goes through it
 apps/studio/      chat and page projects, rooms, publish
