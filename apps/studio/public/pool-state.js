@@ -12,7 +12,7 @@ export async function poolNow() {
 
 // A computer is in the pool through the Pool app or through a web browser (the Join page), and not
 // every model runs in both: visualia-pool worker/src/models.json (app) and worker/public/join.html (browser).
-const BOTH = ['qwen3.5-9b', 'upscale-fast'], BROWSER = ['qwen3-4b', 'qwen2.5-1.5b', 'depth-anything-v2-small'];
+const BOTH = ['qwen3.5-9b', 'upscale-fast'], BROWSER = ['qwen3-4b', 'qwen3.5-4b', 'qwen2.5-1.5b', 'depth-anything-v2-small'];
 const runsIn = (model) => (BOTH.includes(short(model)) ? 'both' : BROWSER.includes(short(model)) ? 'browser' : 'app');
 export const poolWhere = (model) => t(`runs-${runsIn(model)}`);
 
