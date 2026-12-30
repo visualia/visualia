@@ -15,7 +15,7 @@ credits, MusicGen instrumentals for films and national songs) and 2026-11-20 (ta
 songs under the costumes and song grounds; then the talk day's live fixes; in the evening the white-out
 explained, plans for the talks, and Depth live on the pool).
 2026-11-28 (EKA research, agents through the pool, gateway dialects, app 0.5.0; late: Overview live, Blender via MCP),
-2026-11-29 (the Task page built, not deployed), 2026-12-06 (Task deployed), 2026-12-07 (Remove background built), 2026-12-29 (app 0.5.2 published). Read this, then
+2026-11-29 (the Task page built, not deployed), 2026-12-06 (Task deployed), 2026-12-07 (Remove background built), 2026-12-29 (app 0.5.2 published), 2026-12-30 (app 0.5.3 published for Mac, Windows and Linux). Read this, then
 `plans/README.md` (the board and backlog) and `worklog/2026-11.md`.
 
 ## Right now
@@ -25,6 +25,15 @@ has "Pages made by" (owner only): a paid service, or Gemma 4 26B / Qwen 3.5 9B i
 service. Not yet tried with a real pool app: next, the M1 serving `pool/qwen3.5-9b` on a test project. Details in
 `plans/local-coding.md`.
 
+**2026-12-30: app 0.5.3 published for Mac, Windows and Linux** (visualia-pool `93e4ae3`, CI run 52729333403). Windows has
+an installer (NSIS, current user). All three are in one `latest.json`, so the app offers updates on each. CI updated an
+older test build to 0.5.3 on Windows and Linux, and the live files match the CI files (SHA-256). Not tried: 0.5.3 on a
+real Mac, 0.5.2 to 0.5.3 on a real computer, and key, join and a job on Windows or Linux. To go back, put
+`app/target/release/bundle/macos/latest-before-0.5.3.json` (work Mac only) up as `latest.json`.
+**Built, not pushed or deployed:** the shared model list and work button with Stop, here on `ui-model-lists` and in
+visualia-pool on `model-lists` (the app part goes into 0.5.4). Deploy the pool Worker, gateway and studio together, then
+test Stop from a real browser.
+
 **2026-12-29: app 0.5.2 published for Macs with Apple Silicon** (visualia-pool `e15c23e`): Remove background, and no start
 with the computer. Built by CI, since ThreatLocker kills Rust build scripts on the work Mac; signed for updates there
 from the `visualia-pool-macos` artifact, then `publish-update.mjs`. Not yet run on a real Mac. Then on the M1: Update,
@@ -32,8 +41,7 @@ remove its old login item by hand, Get "Remove background" (224 MB), then a cuto
 To go back, put `app/target/release/bundle/macos/latest-before-0.5.2.json` (work Mac only) up as `latest.json`.
 It is killed on the work Mac (exit 137, most likely ThreatLocker), also from `/Applications`.
 **2026-12-30: Windows and Linux 0.5.2 up for download** (`/app/download/windows-x86_64`, `/linux-x86_64`; pool
-`b44b70f6`). CI opens both and takes a picture of the window; key, join and a job not tried on either. They don't update
-themselves: Linux needs only a signature in `latest.json`, Windows needs an NSIS installer. The Windows builds before
+`b44b70f6`). CI opens both and takes a picture of the window; key, join and a job not tried on either. Replaced by 0.5.3. The Windows builds before
 `f435c29` have a window without words or styles (CI skipped `prepare-app`): don't use them.
 A second teacher account, `eka-teacher-2`, exists for the co-lecturer.
 
