@@ -8,18 +8,17 @@ import { tasks, routeOf, receipt, lastId } from '../src/task.js';
 const text = JSON.parse(readFileSync(new URL('../public/text.json', import.meta.url), 'utf8'));
 const short = (model) => String(model).split('/').pop();
 
-// 1. The kinds: from the registry, served first, without pages and decisions.
+// 1. The kinds: from the registry, only what can be run, without pages and decisions.
 const list = tasks();
 const ids = list.map((k) => k.id);
 assert.ok(!ids.includes('page') && !ids.includes('decide'), 'pages and decisions are elsewhere');
 for (const id of ['chat', 'picture', 'upscale', 'cutout', 'depth']) assert.ok(ids.includes(id), `${id} is on the page`);
-const firstPlanned = list.findIndex((k) => k.status === 'planned');
-assert.ok(list.slice(firstPlanned).every((k) => k.status === 'planned'), 'served kinds come first');
+assert.ok(!ids.includes('mesh') && list.every((k) => k.models.length && k.models.every((m) => m.status !== 'planned')), 'nothing planned');
 for (const k of list) {
   assert.ok(text[`task-kind-${k.id}`], `a name for the kind ${k.id}`);
   if (k.models.length) assert.equal(k.models[0].default ?? false, k.models.some((m) => m.default), `${k.id}: the default first`);
   for (const m of k.models) assert.ok(text[`task-model-${short(m.model)}`], `a name for ${m.model}`);
-  for (const i of k.inputs.filter((i) => k.status === 'served' && !i.optional && ['messages', 'text'].includes(i.type))) assert.ok(text[`task-in-${i.name}`], `a label for ${k.id}'s ${i.name}`);
+  for (const i of k.inputs.filter((i) => !i.optional && ['messages', 'text'].includes(i.type))) assert.ok(text[`task-in-${i.name}`], `a label for ${k.id}'s ${i.name}`);
   for (const m of k.models) assert.ok(m.where === 'pool' || text[`runs-${m.where}`], `a word for ${m.where}`);
 }
 
@@ -51,4 +50,4 @@ await receipt(db, who, 'nonsense');
 assert.equal(calls[1].args[2], 0, 'a bad id reads from the start');
 assert.equal(await lastId(db, who), 9);
 
-console.log(`task: ${list.length} kinds (${list.filter((k) => k.status === 'served').length} served), names, routes and receipt ok`);
+console.log(`task: ${list.length} kinds, names, routes and receipt ok`);

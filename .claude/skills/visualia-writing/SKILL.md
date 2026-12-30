@@ -73,6 +73,10 @@ condition that makes it true and drop something else.
 - **One pattern for all rows.** A list of models, jobs or projects uses the
   same wording shape on every row (*Ready* · *Get (7.6 GB)* · *Needs 32 GB of
   memory*).
+- **Fixed words** (teacher, 2026-12-30): *image*, never *picture*. The tasks are *Chat*, *Generate an image*, *Upscale an
+  image*, *Remove background*, *Image depth map*, the same on every page and in the app, and a model has one name
+  everywhere. A chat box is labelled *Message*.
+- **Only what works now.** No *Not yet* rows and no disabled buttons for later: plans live in `plans/`.
 - **State is a word**, quiet or full ink, never a colour (`plans/style.md`).
 - **English only** (no Estonian translation, decided 2026-10-23); plain
   words, no idioms, since many readers are not native speakers.

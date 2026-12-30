@@ -90,7 +90,7 @@ const secs = (ms) => (ms / 1000).toLocaleString('en', { maximumFractionDigits: 1
 
 const { tasks, last } = await (await fetch('/api/task')).json();
 let after = last;
-let kind = tasks.find((k) => k.status === 'served');
+let kind = tasks[0];
 let model = null;
 let pool = null; // Overview's Now, or null when the pool can't be reached
 // One button for the whole visit: changing the task or the model redraws the form around it, and a run keeps its Stop.
@@ -98,17 +98,15 @@ const go = workButton({ t, label: t('task-go') });
 
 // ---- Task ----------------------------------------------------------------------
 $('kinds').replaceChildren(...tasks.map((k) => {
-  const box = el('input', { type: 'radio', name: 'kind', value: k.id, checked: k === kind, disabled: k.status !== 'served' });
+  const box = el('input', { type: 'radio', name: 'kind', value: k.id, checked: k === kind });
   box.addEventListener('change', () => { kind = k; pickModel(null); });
   return el('li', {}, el('label', {}, box, el('span', { className: 'what' },
-    el('span', { textContent: t(`task-kind-${k.id}`) }),
-    k.status === 'served' ? null : el('span', { className: 'quiet', textContent: t('state-not-yet') }))));
+    el('span', { textContent: t(`task-kind-${k.id}`) }))));
 }));
 
 // ---- Model ---------------------------------------------------------------------
 // Can it be used now: a pool model by the computers online, a paid one always.
 function stateOf(m) {
-  if (m.status !== 'served') return { state: t('state-not-yet'), off: true };
   return m.where === 'pool' ? poolState(pool, m.model) : { state: t('state-ready') };
 }
 
@@ -122,7 +120,7 @@ function measuredOf(m) {
   const j = x.wh != null ? x.wh * 3600 : x.joules ?? x.joulesChip;
   if (j != null) what.push(t('task-m-wh', { wh: whOf(j) }));
   if (!what.length) return '';
-  return x.on ? t('task-measured-on', { what: what.join(', '), on: x.on }) : t('task-measured', { what: what.join(', ') });
+  return x.on ? t('task-measured-on', { what: what.join(', '), on: x.on.replace(/ \(.*\)/, '') }) : t('task-measured', { what: what.join(', ') });
 }
 
 let drawn = '';
@@ -132,7 +130,7 @@ function showModels() {
     const note = [t(`task-for-${kind.id}-${short(m.model)}`)].find((x) => !x.startsWith('task-for-'));
     return {
       id: short(m.model), name: name(m), line: note, more: measuredOf(m), model: m,
-      facts: { where: m.where === 'pool' ? poolWhere(m.model) : t(`runs-${m.where}`), price: m.status === 'served' && m.where === 'paid' && m.usd != null ? t('task-price', { usd: money(m.usd) }) : '' },
+      facts: { where: m.where === 'pool' ? poolWhere(m.model) : t(`runs-${m.where}`), price: m.where === 'paid' && m.usd != null ? t('task-price', { usd: money(m.usd) }) : '' },
       ...stateOf(m),
     };
   });
@@ -150,7 +148,7 @@ function showModels() {
 
 // The model asked for, else the first that can be used now.
 function pickModel(m) {
-  model = m ?? kind.models.find((x) => !stateOf(x).off) ?? kind.models.find((x) => x.status === 'served') ?? null;
+  model = m ?? kind.models.find((x) => !stateOf(x).off) ?? kind.models[0] ?? null;
   showModels();
   showForm();
 }

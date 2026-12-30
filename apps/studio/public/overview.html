@@ -23,7 +23,6 @@
   th.n, td.n { text-align: right; }
   tr.failed td { opacity: var(--quiet); }
   .scroll { overflow-x: auto; }
-  .later { display: flex; flex-wrap: wrap; gap: var(--s); }
   @media (max-width: 34rem) {
     dl { grid-template-columns: 1fr; gap: 0; }
     dd { margin-bottom: var(--s); }
@@ -84,7 +83,6 @@
     <h2 id="me-h" data-text="me-title"></h2>
     <p class="quiet" id="me-who"></p>
     <dl id="mine"></dl>
-    <p class="quiet" data-text="me-budget"></p>
     <div class="group">
       <h3 data-text="me-latest"></h3>
       <p class="quiet" id="recent-empty" hidden data-text="none-yet"></p>
@@ -96,14 +94,6 @@
     <h2 id="teacher-h" data-text="teacher-title"></h2>
     <p class="quiet" data-text="teacher-note"></p>
     <div class="scroll"><table id="people"></table></div>
-    <div class="group">
-      <h3 data-text="teacher-later"></h3>
-      <div class="later">
-        <button type="button" disabled data-text="teacher-caps"></button>
-        <button type="button" disabled data-text="teacher-pause"></button>
-        <button type="button" disabled data-text="teacher-models"></button>
-      </div>
-    </div>
   </section>
 
   <section aria-labelledby="kept-h">

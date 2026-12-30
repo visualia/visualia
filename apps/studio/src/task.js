@@ -5,7 +5,7 @@
 // the receipt back from the usage rows the gateway wrote. No Cloudflare
 // imports, so node tests read it too (apps/studio/test/task-test.mjs).
 //
-//   tasks()                   the kinds on the page, served first, with their models
+//   tasks()                   the kinds on the page that can be run, with their models
 //   routeOf(kind)             the gateway route a run of that kind goes to, or null
 //   receipt(db, who, after)   the caller's usage rows newer than `after` (an id)
 //   lastId(db, who)           the newest of them, so the page knows where to start
@@ -18,17 +18,16 @@ import { jobs, job } from '../../../packages/models/jobs.js';
 // by programs with typed questions: neither is a form on this page.
 const ELSEWHERE = new Set(['page', 'decide']);
 
+// Only what can be run: the registry also lists planned kinds and models, as notes for us.
 export function tasks() {
   return jobs()
-    .filter((j) => !ELSEWHERE.has(j.id))
+    .filter((j) => !ELSEWHERE.has(j.id) && j.status === 'served')
     .map((j) => ({
-      id: j.id, status: j.status, inputs: j.inputs, outputs: j.outputs,
-      // Defaults first, as modelsFor sorts them; a planned kind's models are all planned.
-      models: [...j.models]
-        .map((m) => ({ ...m, status: j.status === 'planned' ? 'planned' : (m.status ?? 'served') }))
+      id: j.id, inputs: j.inputs, outputs: j.outputs,
+      // Defaults first, as modelsFor sorts them.
+      models: j.models.filter((m) => (m.status ?? 'served') === 'served')
         .sort((a, b) => Number(Boolean(b.default)) - Number(Boolean(a.default))),
-    }))
-    .sort((a, b) => Number(a.status === 'planned') - Number(b.status === 'planned'));
+    }));
 }
 
 export function routeOf(kind) {

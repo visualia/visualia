@@ -471,18 +471,18 @@ const atLeast = (w, h, min) => {
 // Raw base64 becomes a data URL; the Workers AI models (FLUX.2 on a form) take none here.
 async function references(m, list) {
   if (list == null) return [];
-  if (!Array.isArray(list) || list.some((r) => typeof r !== 'string' || !r)) throw new Error('references must be a list of pictures (base64, data URLs or https URLs)');
+  if (!Array.isArray(list) || list.some((r) => typeof r !== 'string' || !r)) throw new Error('references must be a list of images (base64, data URLs or https URLs)');
   if (!list.length) return [];
-  if (!m.refs) throw new Error('this model takes no reference pictures');
-  if (list.length > m.refs.max) throw new Error(`this model takes at most ${m.refs.max} reference pictures`);
+  if (!m.refs) throw new Error('this model takes no reference images');
+  if (list.length > m.refs.max) throw new Error(`this model takes at most ${m.refs.max} reference images`);
   return Promise.all(list.map(async (r) => {
     if (/^https:\/\//.test(r)) {
       if (!m.refs.base64) return r;
       const res = await fetch(r);
-      if (!res.ok) throw new Error(`a reference picture could not be fetched (${res.status})`);
+      if (!res.ok) throw new Error(`a reference image could not be fetched (${res.status})`);
       return `data:${res.headers.get('content-type') ?? 'image/png'};base64,${toBase64(new Uint8Array(await res.arrayBuffer()))}`;
     }
-    if (m.refs.urls) throw new Error('this model takes reference pictures as https URLs only');
+    if (m.refs.urls) throw new Error('this model takes reference images as https URLs only');
     if (r.startsWith('data:image/')) return r;
     // JPEG base64 starts "/9j/", WebP "UklGR"; else PNG.
     return `data:image/${r.startsWith('/9j/') ? 'jpeg' : r.startsWith('UklGR') ? 'webp' : 'png'};base64,${r}`;
@@ -748,8 +748,8 @@ async function redraw(env, who, image, started, prompt = KLEIN_UPSCALE, model = 
   try {
     const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
     const size = imageSize(bytes);
-    if (!size) return json({ error: 'not a PNG or JPEG picture' }, 400);
-    if (size.w >= 512 || size.h >= 512) return json({ error: 'the picture must be under 512x512 for this upscaler' }, 413);
+    if (!size) return json({ error: 'not a PNG or JPEG image' }, 400);
+    if (size.w >= 512 || size.h >= 512) return json({ error: 'the image must be under 512x512 for this upscaler' }, 413);
     const k = Math.min(4, KLEIN_MAX_SIDE / Math.max(size.w, size.h), Math.sqrt(KLEIN_MAX_PIXELS / (size.w * size.h)));
     const [w, h] = [size.w, size.h].map((n) => Math.max(256, Math.floor((n * k) / 16) * 16));
     const form = new FormData();
