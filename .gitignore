@@ -20,6 +20,8 @@ apps/pool/public/pool.css
 apps/pool/public/text.js
 apps/pool-app/ui/text.js
 apps/studio/public/text.js
+apps/studio/public/list.js
+apps/studio/public/work.js
 apps/mcp/public/visualia.css
 apps/pool/public/upscale/
 research/music-drift/out/

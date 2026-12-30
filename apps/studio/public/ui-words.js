@@ -16,7 +16,7 @@ export const words = {
     failed: 'The connection was lost.',
   },
   actions: { get: 'Get', stop: 'Stop', remove: 'Remove' },
-  work: { stop: 'Stop', stopping: 'Stopping', stopped: 'Stopped', late: 'Longer than usual' },
+  work: { 'work-stop': 'Stop', 'work-stopping': 'Stopping', 'work-stopped': 'Stopped', 'work-late': 'Longer than usual', 'work-percent': '{percent}%', 'work-seconds': '{s} s' },
   where: { pool: 'In the pool', paid: 'Paid service' },
 };
 

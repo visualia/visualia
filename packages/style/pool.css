@@ -60,3 +60,86 @@ table.jobs tr.running { font-weight: var(--bold); }
   table.jobs .clock { display: none; }
   table.jobs .clock + * { padding-left: 0; }
 }
+
+/* The model list (packages/ui/list.js), one everywhere; it folds by the width of its own box.
+ Tried out on /ui, which shows every state. */
+.list-box { container-type: inline-size; min-width: 0; }
+table.list { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.list { --row: 2.75rem; --in: 0.375rem; }
+.list :is(th, td) { padding: 0 0 var(--row) var(--m); text-align: left; vertical-align: top; font-weight: 400; }
+.list :is(th, td):first-child { padding-left: 0; }
+.list thead :is(th, td) { opacity: var(--quiet); padding-bottom: var(--m); vertical-align: bottom; }
+.list .work { width: 11rem; }
+.list .name { font-weight: var(--bold); display: block; }
+.list :is(.line, .why) { display: block; text-wrap: pretty; margin-top: var(--in); }
+.list .line, .list .unknown { opacity: var(--quiet); }
+/* every column is left-aligned, heading and values on one edge */
+.list :is(.download, .memory, .energy) { width: 6.5rem; white-space: nowrap; }
+.list .graphics { width: 9.5rem; white-space: nowrap; }
+.list .energy { width: 8rem; }
+.list :is(.where, .price) { width: 7.5rem; white-space: nowrap; }
+.list .state { width: 14.5rem; }
+.list .action { width: 13rem; }
+.list .pick { width: 1.5rem; }
+.list .pick + .model { padding-left: var(--s); }
+.list.short { --row: 1.75rem; }
+
+/* can't be used: the whole row is quiet, and the state says what it needs */
+.list .off :is(.name, .line, .fact, .pick, .state) { opacity: var(--quiet); }
+
+/* the site's own button; it fills while it downloads. Pulled up by its own padding, so its
+   label sits on the row's first line and the row is no taller. */
+.list .action { line-height: 1.5rem; }
+.list .action button { display: block; margin-block: calc(-0.35rem - 1px); white-space: nowrap; }
+.list .action button.link, button.link { margin: 0; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 0.2em; }
+/* the button for everything that takes time (packages/ui/work.js): button, number, Stop, words */
+.work-button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s) var(--m); }
+.list .work-button { display: flex; flex-wrap: nowrap; gap: 0.75rem; margin-block: calc(-0.35rem - 1px); }
+.list .action .work-button button { margin-block: 0; }
+.work-button [hidden] { display: none; }
+.work-button .number { min-width: 4ch; font-variant-numeric: tabular-nums; } /* room for 100%, so Stop never moves */
+.list.picks tbody tr:not(.off) { cursor: pointer; }
+
+/* narrow: name and action, then the line, the state, and the numbers with their names */
+@container (max-width: 46rem) {
+  .list.list, .list.list tbody { display: block; }
+  .list.list thead { display: none; }
+  .list.list tbody {
+    tr { display: grid; grid-template-columns: auto auto 1fr; column-gap: var(--m); padding-bottom: var(--row); position: relative; }
+    :is(th, td) { padding: 0; width: auto; }
+    :is(.state, .fact) { margin-top: var(--in); }
+    th.work { grid-column: 1 / -1; opacity: var(--quiet); padding-bottom: var(--in); }
+    th.work:empty { display: none; }
+    .model { display: contents; }
+    .name { grid-column: 1 / -1; }
+    tr:has(.action) :is(.name, .line) { padding-right: 5.5rem; }
+    .action { position: absolute; right: 0; top: 0; width: 4.25rem; }
+    .action .work-button { flex-direction: row-reverse; justify-content: flex-start; width: max-content; float: right; }
+    .action .work-button > button:first-child { min-width: 4.25rem; }
+    tr:has(.progress) .name { padding-right: 12rem; }
+    tr:has(th.work:not(:empty)) .action { top: calc(1.5rem + var(--in)); }
+    tr:has(th.work:not(:empty)) { --first: 2; }
+    :is(.name) { grid-row: var(--first, 1); }
+    :is(.line, .state) { grid-column: 1 / -1; }
+    .state { order: 1; }
+    .fact { order: 2; }
+    .fact { opacity: var(--quiet); }
+    .fact[data-head]::before { content: attr(data-head) ' '; }
+    .fact:is(.unknown, .empty) { display: none; }
+  }
+  .list.list.picks tbody {
+    tr { padding-left: 2rem; position: relative; }
+    .pick { position: absolute; left: 0; top: 0; }
+    tr:has(th.work:not(:empty)) .pick { top: calc(1.5rem + var(--in)); }
+    th.work { margin-left: -2rem; }
+  }
+  .list.list.short tbody {
+    tr { grid-template-columns: 1fr 8.5rem; }
+    .state { margin-top: 0; grid-column: 2; grid-row: var(--first, 1); }
+    .name { grid-column: 1; }
+    tr:has(.action) .name { padding-right: 0; }
+    tr:has(.action) .state { margin-right: 0; }
+    tr:has(.action) { grid-template-columns: 1fr 7.5rem 4.25rem; }
+    .fact { display: none; }
+  }
+}
