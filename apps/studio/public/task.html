@@ -23,10 +23,14 @@
   .out .text { white-space: pre-wrap; max-width: var(--measure); }
   /* a checkerboard behind a cut-out, so the removed part shows */
   .checker { background: repeating-conic-gradient(color-mix(in srgb, currentColor 12%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
-  ul.receipt, ol.earlier { list-style: none; padding: 0; display: grid; gap: var(--s); }
-  ol.earlier li { display: flex; flex-wrap: wrap; gap: var(--s) var(--m); align-items: baseline; }
-  ol.earlier li[aria-current] > span:first-child { font-weight: var(--bold); }
-  ol.earlier button { padding-inline: 0.75rem; }
+  /* the receipt and the earlier runs: a subheading, then a table */
+  .record { display: grid; gap: var(--m); margin-top: var(--m); }
+  .record table { width: 100%; border-collapse: collapse; }
+  .record th { font-weight: inherit; text-align: left; }
+  .record :is(th, td) { vertical-align: top; padding: 0 var(--m) var(--m) 0; }
+  .record :is(th, td):last-child { padding-right: 0; }
+  .record .fit { width: 1%; white-space: nowrap; }
+  .record td > span { display: block; }
   @media (max-width: 60rem) {
     .panes { grid-template-columns: 1fr; gap: var(--m) ; }
   }
@@ -57,15 +61,15 @@
       <form id="form"></form>
       <p class="quiet" id="status" aria-live="polite"></p>
       <div class="out" id="out"></div>
-      <div id="receipt-box" hidden>
+      <div class="record" id="receipt-box" hidden>
         <h3 data-text="task-receipt"></h3>
-        <ul class="receipt" id="receipt"></ul>
+        <table id="receipt"></table>
         <p class="quiet" id="kept" data-html="task-kept"></p>
       </div>
-      <div id="earlier-box" hidden>
+      <div class="record" id="earlier-box" hidden>
         <h3 data-text="task-earlier"></h3>
+        <table id="earlier"></table>
         <p class="quiet" data-text="task-earlier-note"></p>
-        <ol class="earlier" id="earlier"></ol>
       </div>
     </section>
   </div>
@@ -336,7 +340,6 @@ let shown = null, beside = null;
 
 function figureOf(run, r) {
   const title = el('b', { textContent: name(r.model) });
-  const quiet = (text) => el('span', { className: 'quiet', textContent: text });
   if (!r.type) return el('figure', {}, title, r.text ? el('div', { className: 'text', textContent: r.text }) : null, r.note || !r.text ? quiet(r.note ?? t('task-waiting')) : null);
   if (r.type === 'text') return el('figure', {}, title, el('div', { className: 'text', textContent: r.text || '…' }));
   const img = el('img', { src: r.url, alt: run.input ?? '', className: run.kind === 'cutout' ? 'checker' : '' });
@@ -348,39 +351,43 @@ function showOutput() {
   $('out').replaceChildren(...[shown, beside].filter(Boolean).flatMap((run) => run.parts.map((r) => figureOf(run, r))));
 }
 
-function receiptLine(row) {
+// A table with a quiet heading row. A cell is a text, an element, or a list of either, one a line.
+const lines = (cell) => [cell].flat().filter(Boolean).map((x) => (typeof x === 'string' ? el('span', { textContent: x }) : x));
+function fill(table, heads, rows) {
+  const fit = (i) => (heads[i].fit ? 'fit' : '');
+  const head = el('tr', { className: 'quiet' }, ...heads.map((h, i) => { const c = el(h.text ? 'th' : 'td', { className: fit(i), textContent: h.text ?? '' }); if (h.text) c.scope = 'col'; return c; }));
+  table.replaceChildren(el('thead', {}, head), el('tbody', {}, ...rows.map((cells) => el('tr', {}, ...cells.map((c, i) => el('td', { className: fit(i) }, ...lines(c)))))));
+}
+const quiet = (text) => el('span', { className: 'quiet', textContent: text });
+
+// One usage row: [model and where it ran, time, energy, cost].
+function receiptRow(row) {
   const known = [t(`task-model-${short(row.model)}`)].find((x) => !x.startsWith('task-model-')) ?? short(row.model);
-  const line = (text) => t('task-receipt-model', { model: known, text });
-  if (/^(stopped by the person|client disconnected)/.test(row.error ?? '')) return line(t('task-row-stopped'));
-  if (!row.ok) return line(t('task-row-failed', { why: String(row.error ?? '').slice(0, 160) }));
-  const where = row.served_by
-    ? t('task-ran-pool', { s: secs(row.latency_ms ?? 0), who: row.served_by, how: row.served_kind ? t(`task-how-${row.served_kind}`) : '' })
-    : t('task-ran-paid', { s: secs(row.latency_ms ?? 0) });
-  const energy = row.energy_j != null ? t('task-energy', { wh: whOf(row.energy_j) })
-    : row.served_by ? t('task-energy-none') : t('task-energy-paid');
-  const cost = row.cost_usd != null ? money(row.cost_usd) : t('task-cost-none');
-  return line(t('task-receipt-line', { where, energy, cost }));
+  if (/^(stopped by the person|client disconnected)/.test(row.error ?? '')) return [[known, quiet(t('task-row-stopped'))], '', '', ''];
+  if (!row.ok) return [[known, quiet(t('task-row-failed', { why: String(row.error ?? '').slice(0, 160) }))], '', '', ''];
+  const where = !row.served_by ? t('runs-paid') : row.served_kind === 'tab' ? t('task-ran-tab', { who: row.served_by }) : t('task-ran-pool', { who: row.served_by });
+  return [[known, quiet(where)], t('work-seconds', { s: secs(row.latency_ms ?? 0) }),
+    row.energy_j != null ? t('wh', { n: whOf(row.energy_j) }) : row.served_by ? t('energy-none') : t('energy-paid'),
+    row.cost_usd != null ? money(row.cost_usd) : t('task-cost-none')];
 }
 
 function showReceipt(r) {
   $('receipt-box').hidden = !r;
   if (!r) return;
   $('kept').hidden = !r.rows.length;
-  $('receipt').replaceChildren(...(r.rows.length ? r.rows.map((row) => el('li', { textContent: receiptLine(row) })) : [el('li', { className: 'quiet', textContent: t('task-receipt-none') })]));
+  fill($('receipt'), [{ text: t('col-model') }, { text: t('col-time'), fit: true }, { text: t('col-energy'), fit: true }, { text: t('col-cost'), fit: true }],
+    r.rows.length ? r.rows.map(receiptRow) : [[quiet(t('task-receipt-none')), '', '', '']]);
 }
 
 function showEarlier() {
   $('earlier-box').hidden = runs.length < 2;
-  $('earlier').replaceChildren(...runs.slice().reverse().map((r) => {
-    const show = el('button', { type: 'button', textContent: t('task-show') });
-    show.addEventListener('click', () => { shown = r; if (beside === r) beside = null; showAll(); });
-    const side = el('button', { type: 'button', textContent: beside === r ? t('task-unbeside') : t('task-beside'), disabled: r === shown });
-    side.addEventListener('click', () => { beside = beside === r ? null : r; showAll(); });
-    const li = el('li', {}, el('span', { textContent: t('task-run-line', { kind: t(`task-kind-${r.kind}`), model: r.parts.map((x) => name(x.model)).join(', ') }) }),
-      el('span', { className: 'quiet', textContent: (r.input ?? '').slice(0, 60) }), show, side);
-    if (r === shown) li.setAttribute('aria-current', 'true');
-    return li;
-  }));
+  const link = (text, act) => { const b = el('button', { type: 'button', className: 'link', textContent: text }); b.addEventListener('click', act); return b; };
+  fill($('earlier'), [{ text: t('task-kinds') }, { text: t('task-models') }, { fit: true }, { fit: true }], runs.slice().reverse().map((r) => [
+    [t(`task-kind-${r.kind}`), quiet((r.input ?? '').slice(0, 60))],
+    r.parts.map((x) => name(x.model)),
+    r === shown ? quiet(t('task-shown')) : link(t('task-show'), () => { shown = r; if (beside === r) beside = null; showAll(); }),
+    r === shown ? '' : link(beside === r ? t('task-unbeside') : t('task-beside'), () => { beside = beside === r ? null : r; showAll(); }),
+  ]));
 }
 
 function showAll() { showOutput(); showReceipt(shown); showEarlier(); }
