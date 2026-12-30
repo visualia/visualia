@@ -1,5 +1,5 @@
 // Every word on the workbench (/ui), and the models it shows. When a list is chosen, its words
-// move to each app's text.json. Sizes: visualia-pool worker/src/models.js and public/text.json.
+// move to each app's text.json. Sizes: visualia-pool worker/src/models.json and public/text.json.
 
 export const words = {
   heads: { work: 'Work', model: 'Model', download: 'Download', memory: 'Memory', graphics: 'Graphics memory', where: 'Runs', energy: 'Energy', state: 'State' },

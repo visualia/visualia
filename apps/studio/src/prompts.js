@@ -35,7 +35,7 @@ export function checkState({ asked, width, shot, html }) {
     + (shot ? `The image is a screenshot of the page on a phone, ${width} px wide.\n\nThe page (HTML):\n${html.slice(0, 6000)}` : `The page (HTML):\n${html.slice(0, 12000)}`);
 }
 
-// The pool's default (visualia/pool, worker/src/models.js, chilloutmix image.negative): the app applies
+// The pool's default (visualia/pool, worker/src/models.json, chilloutmix image.negative): the app applies
 // its own copy, so this is only what /prompts shows as the default. Keep it in step.
 const CHILLOUTMIX_NEGATIVE = 'nsfw, nude, naked';
 
