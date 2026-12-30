@@ -5,33 +5,26 @@
 
 # Visualia
 
-Interactive learning in the browser, since 2020. Now a shared canvas and studio
-for learning and making with AI, run per school.
+A web studio for making web pages and images with AI models, alone or together. Some models are paid services. Others
+run on shared computers in [Visualia Pool](https://github.com/visualia/pool).
 
-<img src=".github/task.png" alt="The Task page: one prompt run on two image models, the results side by side, and a receipt with the time and cost of each" width="800">
+<img src=".github/task.png" alt="One prompt run on two image models, with the results side by side" width="800">
 
-```
-apps/gateway/     AI gateway Worker: identity, routing, usage, dashboard; every model call goes through it
-apps/studio/      chat and page projects, rooms, publish
-apps/mcp/         mcp.visualia.space: your own AI tool reading Visualia, read-only
-apps/probe/       what can my machine run
-packages/         the style sheet, the text helper, shared types, prompts, the model table
-skills/           core skills (Agent Skills format), used by every school
-schools/eka/      EKA's course (ekai): docs, school skills, config
-evals/multi-file/ the studio agent's eval
-plans/            platform plans, one file per initiative (board: plans/README.md)
-worklog/          monthly journal
-```
+Every run shows where it ran, how long it took, the energy where it is known, and what it cost.
 
-Two more repositories, checked out beside this one (`plans/repo-split.md`):
+## What is here
 
-| Repository | What |
+| Folder | What |
 |---|---|
-| [visualia/pool](https://github.com/visualia/pool) | Visualia Pool: the app and program that put a computer in the pool, and `pool.visualia.space`. Kept apart so school IT can audit it |
-| [visualia/research](https://github.com/visualia/research) | private: research notes, the evals, the early image engines |
+| `apps/studio/` | the site: page projects, chat, boards, Task |
+| `apps/gateway/` | every model call goes through it: keys, routing, usage |
+| `apps/mcp/` | read-only access for your own AI tool, `mcp.visualia.space` |
+| `apps/probe/` | what can my computer run, `probe.visualia.space` |
+| `packages/` | the style sheet, shared buttons and lists, texts, the model table |
+| `schools/` | course material and settings |
+| `plans/`, `worklog/` | plans ([board](plans/README.md)) and a monthly journal |
 
-Rules: student work and secrets never go in git; dependencies are pinned; a
-school's deploy is pinned to a tag. See `CLAUDE.md`.
+Vanilla JavaScript and HTML on Cloudflare Workers, with D1 and R2 for data. No framework.
 
 ## Run it on your computer
 

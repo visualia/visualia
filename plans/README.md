@@ -14,6 +14,7 @@
 | [local-video](local-video.md) | dropped | Kandinsky 6.0 Video Lite on the M2: official code NVIDIA-only, 26.7 GB, PyTorch only; too hard for a portable worker. Video stays in the cloud, or on GeForce PCs later |
 | [class-space](class-space.md) | building | One permanent class chat and everyone's work on the home page, peers change each other's projects (credited), phone first |
 | [pool](pool.md) | building | Shared compute that connects out only: a tab or a signed Tauri worker; auditable, open source |
+| [model-delivery](model-delivery.md) | next | One list, one address and one button for every model on the pool, instead of four sources and five lists |
 | [mcp](mcp.md) | building | Your own AI tool reading Visualia: `mcp.visualia.space`, sign in with the course key (OAuth), read-only tools for work, projects, chat, usage; for everyone in the course |
 | [worker-app](worker-app.md) | building | Visualia Pool in Rust (`apps/pool-app`): the `visualia-pool-cli` program (1.3 MB) and a Tauri app around it (4.2 MB), the key in the keychain; `core` free of I/O for the tab later; updates from the pool, signed and on a click (built, not live yet); next signing and Ollama as a separate download |
 | [board](board.md) | dropped | The first board, cleared 2026-10-23 (`packages/board`, the Class DO's board). A new board gets built: types first, AI sight, MCP |
