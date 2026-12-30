@@ -76,6 +76,8 @@ condition that makes it true and drop something else.
 - **Fixed words** (teacher, 2026-12-30): *image*, never *picture*. The tasks are *Chat*, *Generate an image*, *Upscale an
   image*, *Remove background*, *Image depth map*, the same on every page and in the app, and a model has one name
   everywhere. A chat box is labelled *Message*.
+- **No model names in general text** (intros, hints, placeholders): a fact about one model goes on that model's row, so the
+  text stays true when the list changes (teacher, 2026-12-30).
 - **Only what works now.** No *Not yet* rows and no disabled buttons for later: plans live in `plans/`.
 - **State is a word**, quiet or full ink, never a colour (`plans/style.md`).
 - **English only** (no Estonian translation, decided 2026-10-23); plain
