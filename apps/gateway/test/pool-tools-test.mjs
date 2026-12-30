@@ -9,7 +9,8 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
-const STUB = `export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }`;
+const STUB = `export class WorkerEntrypoint { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }
+export const waitUntil = () => {};`;
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'cloudflare:workers') return { url: `data:text/javascript,${encodeURIComponent(STUB)}`, shortCircuit: true };

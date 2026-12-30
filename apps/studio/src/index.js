@@ -140,7 +140,7 @@ export default {
         const route = routeOf(kind);
         if (!route || request.method !== 'POST') return json({ error: 'not found' }, 404);
         return env.GATEWAY.fetch(`https://gateway${route}`, {
-          method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body,
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body, signal: request.signal,
         });
       }
       // GET /thumb/<id>/<n>/<w>: a version's screenshot, top 3:4, WebP (thumbs.js). Same rules as files.
@@ -195,19 +195,19 @@ async function api(request, url, env, person) {
   // (generate.html): the prompt goes to the model as typed, nothing added.
   if (parts[1] === 'images' && request.method === 'POST') {
     return env.GATEWAY.fetch('https://gateway/v1/images', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body,
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body, signal: request.signal,
     });
   }
   // POST /api/cutout { image } -> the gateway's answer as it is (cutout.html).
   if (parts[1] === 'cutout' && request.method === 'POST') {
     return env.GATEWAY.fetch('https://gateway/v1/cutout', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body,
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body, signal: request.signal,
     });
   }
   // POST /api/upscale { image, model } -> the gateway's answer as it is (upscale.html).
   if (parts[1] === 'upscale' && request.method === 'POST') {
     return env.GATEWAY.fetch('https://gateway/v1/upscale', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body,
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body, signal: request.signal,
     });
   }
   if (parts[1] !== 'projects') return json({ error: 'not found' }, 404);

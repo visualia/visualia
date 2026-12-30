@@ -48,6 +48,12 @@ export class StudioAgent extends Agent {
     // The errors a preview reported; the school's fix prompt goes in front of them (run).
     const fix = msg.type === 'fix' && Array.isArray(msg.problems) && msg.problems.length
       && msg.problems.slice(0, 20).map((p) => String(p).trim().slice(0, 500)).filter(Boolean);
+    // Stop: only for whoever asked, or the owner. The turn ends in run(), which puts the files back.
+    if (msg.type === 'stop') {
+      const by = connection.state?.person;
+      if (this._turn && by && (by === this._turn.person || by === this._turn.owner)) this._turn.control.abort();
+      return;
+    }
     const restore = msg.type === 'restore' && Number.isInteger(msg.version) && msg.version > 0 && msg.version <= this.state.versions;
     if (!ask && !fix?.length && !restore) return;
     if (this.state.busy) return connection.send(JSON.stringify({ type: 'busy' }));
@@ -116,13 +122,15 @@ export class StudioAgent extends Agent {
     this.setState({ ...this.state, turns, busy: true });
     this.send({ type: 'start', text, person, ...(fix ? { fix } : {}) });
     const started = Date.now();
+    const turn = (this._turn = { control: new AbortController(), person, owner: found.person_id });
+    const { signal } = turn.control;
     await this.copied();
 
     // Turn context: the file list and index.html; the model reads the rest if it needs them.
     await this.workspace.fs.mkdir(ROOT, { recursive: true });
     const have = await this.listFiles();
     const index = have.some((f) => f.path === 'index.html') ? await this.readText('index.html') : null;
-    const earlier = turns.filter((t) => t.role === 'user').slice(0, -1).map((t) => t.text);
+    const earlier = turns.filter((t) => t.role === 'user' && !t.stopped).slice(0, -1).map((t) => t.text);
     const context = turnContext({ earlier, files: have, index, request: text });
     const messages = [{ role: 'system', content: `${P['page-system']}\n\n${P['page-instructions']}` }, { role: 'user', content: context }];
     const { tools, execute } = createPiTools({ workspace: this.workspace, root: ROOT, exec: {} });
@@ -132,22 +140,24 @@ export class StudioAgent extends Agent {
     let changed = false, error = null, steps = 0, calls = 0;
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
+        signal.throwIfAborted();
         steps++;
         // Gemma writes all files in one reply, path first, only when a tool is required.
         const choice = () => (gemma(model) && step === 0 ? 'required' : 'auto');
-        let res = await this.complete(project, model, messages, declared, choice());
+        let res = await this.complete(project, model, messages, declared, choice(), signal);
         if (res.status === 429 && model !== FALLBACK) {
           model = FALLBACK;
-          res = await this.complete(project, model, messages, declared, choice());
+          res = await this.complete(project, model, messages, declared, choice(), signal);
         }
         if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `gateway ${res.status}`);
         let out = await this.relayTools(res);
         // The pool's computer stopped mid-step: a tool loop can't join two models' halves,
         // so this step starts again on PAGE_MODEL, and the rest of the turn stays there.
+        signal.throwIfAborted();
         if (out.error && model.startsWith('pool/')) {
           model = this.env.PAGE_MODEL;
           this.send({ type: 'model', model, reason: out.error });
-          res = await this.complete(project, model, messages, declared, choice());
+          res = await this.complete(project, model, messages, declared, choice(), signal);
           if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail ?? `gateway ${res.status}`);
           out = await this.relayTools(res);
         }
@@ -165,6 +175,7 @@ export class StudioAgent extends Agent {
         if (!todo.length) break;
         let failed = false;
         for (const c of todo) {
+          signal.throwIfAborted();
           calls++;
           const path = rel(c.args?.path);
           let r;
@@ -189,8 +200,17 @@ export class StudioAgent extends Agent {
       }
     } catch (err) {
       error = String(err?.message ?? err);
+    } finally {
+      this._turn = null; // from here the work is saved, so it can't be stopped
     }
 
+    // Stopped: the files go back to how they were, and no version is made.
+    if (signal.aborted) {
+      if (changed) { if (this.state.versions) await this.load(this.state.versions); else await this.clear(); }
+      this.setState({ ...this.state, busy: false, turns: this.state.turns.map((t, i, all) => (i === all.length - 1 ? { ...t, stopped: true } : t)) });
+      return this.send({ type: 'stopped', files: await this.listFiles() });
+    }
+    this.send({ type: 'saving' });
     if (!changed) {
       this.setState({ ...this.state, busy: false });
       return this.send({ type: 'error', text: error ?? 'Nothing was changed. Try saying it another way.' });
@@ -215,9 +235,9 @@ export class StudioAgent extends Agent {
   }
 
   // One streamed gateway call with the file tools; thinking off, as in step 0.
-  complete(project, model, messages, tools, choice) {
+  complete(project, model, messages, tools, choice, signal) {
     return this.env.GATEWAY.fetch('https://gateway/v1/chat/completions', {
-      method: 'POST',
+      method: 'POST', signal,
       headers: headers(project),
       body: JSON.stringify({
         model, stream: true, max_tokens: 16000, messages, tools, tool_choice: choice, parallel_tool_calls: true,
@@ -407,7 +427,7 @@ export class StudioAgent extends Agent {
   async check(project, version, P, html, url) {
     // Fix requests aren't the student's (turns before `fix` existed: by their words).
     const OFF = choices(P['check-choices']);
-    const asked = this.state.turns.filter((t) => t.role === 'user' && !t.fix && !t.text.startsWith('Fix these errors')).map((t) => t.text);
+    const asked = this.state.turns.filter((t) => t.role === 'user' && !t.fix && !t.stopped && !t.text.startsWith('Fix these errors')).map((t) => t.text);
     const started = Date.now();
     let shot = null, shotMs = null;
     try {

@@ -20,7 +20,7 @@ for (const k of list) {
   if (k.models.length) assert.equal(k.models[0].default ?? false, k.models.some((m) => m.default), `${k.id}: the default first`);
   for (const m of k.models) assert.ok(text[`task-model-${short(m.model)}`], `a name for ${m.model}`);
   for (const i of k.inputs.filter((i) => k.status === 'served' && !i.optional && ['messages', 'text'].includes(i.type))) assert.ok(text[`task-in-${i.name}`], `a label for ${k.id}'s ${i.name}`);
-  for (const m of k.models) assert.ok(text[`task-where-${m.where}`], `a word for ${m.where}`);
+  for (const m of k.models) assert.ok(m.where === 'pool' || text[`runs-${m.where}`], `a word for ${m.where}`);
 }
 
 // 2. Routes: only served kinds that are forms here.

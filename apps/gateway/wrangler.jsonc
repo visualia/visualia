@@ -3,6 +3,8 @@
   "main": "src/index.js",
   "workers_dev": false,
   "compatibility_date": "2026-10-01",
+  // request.signal fires when the caller stops or leaves (default from 2026-11-17)
+  "compatibility_flags": ["enable_request_signal"],
   "ai": { "binding": "AI" },
   "d1_databases": [
     {

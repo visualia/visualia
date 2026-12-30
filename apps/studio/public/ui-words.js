@@ -17,7 +17,7 @@ export const words = {
   },
   actions: { get: 'Get', stop: 'Stop', remove: 'Remove' },
   work: { 'work-stop': 'Stop', 'work-stopping': 'Stopping', 'work-stopped': 'Stopped', 'work-late': 'Longer than usual', 'work-percent': '{percent}%', 'work-seconds': '{s} s' },
-  where: { pool: 'In the pool', paid: 'Paid service' },
+  where: { app: 'In the Pool app', browser: 'In a web browser', both: 'In the Pool app or a web browser', paid: 'At a paid service' },
 };
 
 export const app = [
@@ -42,9 +42,9 @@ export const tabExtras = [
 ];
 
 export const task = [
-  { id: 'k1', work: 'Chat', name: 'Qwen 3.5 9B', line: 'For chat and small changes to web pages.', where: 'pool', pool: 2, energy: '0.051 Wh' },
-  { id: 'k2', work: 'Chat', name: 'Gemma 4 26B', line: 'Makes web pages.', where: 'pool', pool: 1 },
-  { id: 'k3', work: 'Chat', name: 'Qwen 3 4B', line: 'For short work.', where: 'pool', pool: 0 },
+  { id: 'k1', work: 'Chat', name: 'Qwen 3.5 9B', line: 'For chat and small changes to web pages.', where: 'both', pool: 2, energy: '0.051 Wh' },
+  { id: 'k2', work: 'Chat', name: 'Gemma 4 26B', line: 'Makes web pages.', where: 'app', pool: 1 },
+  { id: 'k3', work: 'Chat', name: 'Qwen 3 4B', line: 'For short work.', where: 'browser', pool: 0 },
   { id: 'k4', work: 'Chat', name: 'DeepSeek V4.1 Flash', line: '', where: 'paid' },
   { id: 'k5', work: 'Chat', name: 'Gemini 3.8 Flash', line: 'The answer comes all at once.', where: 'paid' },
   { id: 'k6', work: 'Chat', name: 'Claude Sonnet 5.5', line: 'The answer comes all at once.', where: 'paid' },
@@ -83,6 +83,7 @@ export const work = [
 // [part, what it is for, rule, example]
 export const roles = [
   ['Work', 'What the person wants done.', 'A verb, the same words as on Task. Said once for a group, never again in the row.', 'Make a picture larger'],
+  ['Runs', 'What does the work.', 'In the Pool app, in a web browser, or both: the two ways a computer can be in the pool. At a paid service: no computer in the pool. Never “tab”, and never only “in the pool”.', 'In the Pool app or a web browser'],
   ['Name', 'Which model it is.', 'The maker’s own name and size, spelled the same everywhere, without brackets. Never a name we made up.', 'Real-ESRGAN x4plus'],
   ['Line', 'Why pick this one and not the one beside it.', 'One sentence, at most 70 characters. Leave it out if there is nothing to add. Never the work, a size or a state.', 'Four times larger, with more detail. Slower.'],
   ['Download', 'What it takes from the internet and the disk.', 'A number and a unit in its own column, never in a button.', '67 MB'],

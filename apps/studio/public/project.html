@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Visualia</title>
 <link rel="stylesheet" href="/visualia.css">
+<link rel="stylesheet" href="/pool.css">
 <style>
   html, body { height: 100%; }
   body { padding: 0; }
@@ -53,8 +54,8 @@
     <form class="ask" id="ask">
       <label for="text"><span id="prompt" data-text="prompt-first"></span><textarea id="text" required></textarea></label>
       <div class="actions">
-        <button type="submit" id="send" data-text="send-first"></button>
-        <span class="quiet" id="status"></span>
+        <span id="work"></span>
+        <span class="quiet" id="status" role="status"></span>
       </div>
     </form>
     <div id="problems" hidden>
@@ -78,9 +79,18 @@
 </div>
 <script src="/text.js"></script>
 <script type="module">
+import { workButton } from '/work.js';
 await textReady;
 const id = location.pathname.split('/')[2];
 const $ = (x) => document.getElementById(x);
+// The button for a request: it fills towards a page's usual time, its words say what is being done,
+// and Stop puts the files back as they were (src/agent.js).
+const USUAL = 60; // seconds; a page took 20 to 120
+const work = workButton({ t, label: t('send-first'), onStop: () => { if (send({ type: 'stop' })) { doing.stopping = true; tick(); } } });
+work.button.id = 'send';
+$('work').append(work);
+let doing = null; // the request running now: { since, note, fixed, stopping }
+let ticking = null;
 const res = await fetch(`/api/projects/${id}`);
 if (!res.ok) { // someone else's private project, or none
   $('title').textContent = t('not-found');
@@ -193,14 +203,14 @@ ws.onmessage = async (e) => {
     turns = m.turns; latest = m.versions; drawTurns();
     if (m.files) drawFiles(m.files);
     if (m.versions) await showVersion(m.versions);
-    setBusy(m.busy);
+    if (m.busy) { const last = turns.filter((x) => x.role === 'user').pop(); setBusy(true, '', { since: last?.at, mine: canStop(last) }); } else setBusy(false);
     if (first && phone()) window.scrollTo(0, document.body.scrollHeight); // the latest turn and the field
   } else if (m.type === 'start') {
-    turns.push({ role: 'user', text: m.text, person: m.person, fix: m.fix }); drawTurns(); streaming = true; setBusy(true, t('busy-thinking'));
+    turns.push({ role: 'user', text: m.text, person: m.person, fix: m.fix }); drawTurns(); streaming = true; setBusy(true, t('busy-thinking'), { since: Date.now(), mine: canStop(m) });
     live = {}; liveFile = null; liveOpen = false;
   } else if (m.type === 'tool') {
-    const doing = { write: t('busy-writing-file', { path: m.path }), edit: t('busy-changing-file', { path: m.path }), delete: t('busy-deleting-file', { path: m.path }), read: t('busy-reading-file', { path: m.path }) }[m.name];
-    if (m.path && doing) setBusy(true, doing);
+    const label = { write: t('busy-writing-file', { path: m.path }), edit: t('busy-changing-file', { path: m.path }), delete: t('busy-deleting-file', { path: m.path }), read: t('busy-reading-file', { path: m.path }) }[m.name];
+    if (m.path && label) setBusy(true, label);
   } else if (m.type === 'file-delta') {
     // An HTML file as it's written, its CSS, JS and pictures from the working copy.
     // The turn's first page is shown as it's written.
@@ -212,6 +222,13 @@ ws.onmessage = async (e) => {
     if (m.path === liveFile) { liveOpen = false; shown = m.path; }
     if (liveOpen) render(withBase(live[liveFile])); // that page isn't saved yet: its new CSS or JS comes in with it
     else show(`${preview}${shown}?r=${Date.now()}`); // the working copy, reloaded
+  } else if (m.type === 'saving') { // from here it can't be stopped
+    setBusy(true, t('busy-saving'), { mine: false });
+  } else if (m.type === 'stopped') {
+    const last = turns.filter((x) => x.role === 'user').pop();
+    if (last) last.stopped = true;
+    streaming = false; setBusy(false); work.set({ state: 'stopped' }); drawTurns();
+    if (latest) await showVersion(latest); else { drawFiles(m.files ?? []); $('view').removeAttribute('src'); $('view').srcdoc = ''; }
   } else if (m.type === 'images') {
     setBusy(true, t('busy-pictures'));
   } else if (m.type === 'done') {
@@ -318,7 +335,7 @@ function drawFiles(list) {
 
 function drawTurns() {
   $('turns').innerHTML = turns.map((turn) => turn.role === 'user'
-    ? `<p>${asker(turn) !== me ? `<span class="quiet">${escape(asker(turn))}:</span> ` : ''}${turn.fix || turn.text.startsWith('Fix these errors') ? `<span class="quiet">${t('fix-errors')}</span>` : escape(turn.text)}</p>`
+    ? `<p>${asker(turn) !== me ? `<span class="quiet">${escape(asker(turn))}:</span> ` : ''}${turn.fix || turn.text.startsWith('Fix these errors') ? `<span class="quiet">${t('fix-errors')}</span>` : escape(turn.text)}${turn.stopped ? ` <span class="quiet">${t('work-stopped')}</span>` : ''}</p>`
     : `<p class="turn page quiet ${turn.version === current ? 'current' : ''}" data-v="${turn.version}">${[
       t('turn-version', { n: turn.version }),
       turn.from && t('turn-remixed'),
@@ -327,13 +344,27 @@ function drawTurns() {
       typeof turn.fit === 'number' && t('turn-fit', { pct: Math.round(turn.fit * 100) }),
     ].filter(Boolean).join(' · ')}</p>`).join('');
   for (const el of document.querySelectorAll('.turn.page')) el.onclick = async () => { await showVersion(Number(el.dataset.v)); openPreview(); };
-  $('prompt').textContent = turns.length ? t('prompt-change') : t('prompt-first');
-  $('send').textContent = turns.length ? t('send-change') : t('send-first');
+  const begun = turns.some((x) => !x.stopped); // only stopped requests: still the first one
+  $('prompt').textContent = begun ? t('prompt-change') : t('prompt-first');
+  work.label(begun ? t('send-change') : t('send-first'));
   $('turns').scrollTop = $('turns').scrollHeight;
 }
 
-function setBusy(busy, label = '') {
-  $('send').disabled = busy; $('status').textContent = busy ? label || t('busy-working') : '';
+// Whoever asked can stop it, and the owner (the agent checks it too).
+function canStop(turn) { return !!turn && (asker(turn) === me || owner === me); }
+
+function setBusy(busy, label = '', { since, mine } = {}) {
+  $('status').textContent = '';
+  clearInterval(ticking);
+  if (!busy) { doing = null; work.set({ state: 'idle' }); return; }
+  doing = { since: since ?? doing?.since ?? Date.now(), mine: mine ?? doing?.mine ?? false, stopping: doing?.stopping && !since, note: label || t('busy-working') };
+  tick();
+  ticking = setInterval(tick, 200);
+}
+function tick() {
+  if (!doing) return;
+  if (doing.stopping && doing.mine) work.set({ state: 'stopping' });
+  else work.set({ state: 'running', seconds: Math.max(0, (Date.now() - doing.since) / 1000), usual: USUAL, note: doing.note, fixed: !doing.mine });
 }
 
 function showUrl(url) { if (url) { $('url').href = url; $('url').textContent = url.replace('https://', ''); } }

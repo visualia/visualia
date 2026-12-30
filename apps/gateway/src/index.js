@@ -16,7 +16,7 @@
 // GET /v1/pool/status there too (the studio's Overview).
 // See plans/walking-skeleton.md, plans/studio-core.md.
 
-import { WorkerEntrypoint } from 'cloudflare:workers';
+import { WorkerEntrypoint, waitUntil } from 'cloudflare:workers';
 import { costUsd } from './prices.js';
 import { KLEIN_UPSCALE } from '../../../packages/prompts/index.js';
 import {
@@ -56,10 +56,10 @@ export class Trusted extends WorkerEntrypoint {
     // The studio's Overview page polls this for the signed-in person's school.
     if (path === '/v1/pool/status' && request.method === 'GET') return poolStatusOf(this.env, who.school_id);
     if (path === '/v1/decide') return decide(request, this.env, who);
-    if (path === '/v1/images') return images(request, this.env, who);
-    if (path === '/v1/upscale') return upscale(request, this.env, who);
-    if (path === '/v1/cutout') return cutout(request, this.env, who);
-    if (path === '/v1/depth') return depth(request, this.env, who);
+    if (path === '/v1/images') return lasting(images(request, this.env, who));
+    if (path === '/v1/upscale') return lasting(upscale(request, this.env, who));
+    if (path === '/v1/cutout') return lasting(cutout(request, this.env, who));
+    if (path === '/v1/depth') return lasting(depth(request, this.env, who));
     return chat(request, this.env, this.ctx, who);
   }
 }
@@ -87,16 +87,16 @@ export default {
         return await decide(request, env);
       }
       if (url.pathname === '/v1/images' && request.method === 'POST') {
-        return await images(request, env);
+        return await lasting(images(request, env));
       }
       if (url.pathname === '/v1/upscale' && request.method === 'POST') {
-        return await upscale(request, env);
+        return await lasting(upscale(request, env));
       }
       if (url.pathname === '/v1/cutout' && request.method === 'POST') {
-        return await cutout(request, env);
+        return await lasting(cutout(request, env));
       }
       if (url.pathname === '/v1/depth' && request.method === 'POST') {
-        return await depth(request, env);
+        return await lasting(depth(request, env));
       }
       if (url.pathname === '/usage' && request.method === 'GET') {
         return await usage(request, env);
@@ -139,12 +139,13 @@ async function chat(request, env, ctx, trusted = null) {
   if (!body || !Array.isArray(body.messages)) {
     return json({ error: 'body must be JSON with a messages array' }, 400);
   }
-  return complete(env, ctx, who, body);
+  return complete(env, ctx, who, body, request.signal);
 }
 
 // One chat call, recorded: the OpenAI chat body in, an OpenAI answer (JSON, or
 // chat.completion.chunk events) out. The other dialects come through here too.
-async function complete(env, ctx, who, body) {
+// `signal`: the caller stopped or left; the output stream alone doesn't always tell.
+async function complete(env, ctx, who, body, signal) {
   const model = body.model || env.DEFAULT_MODEL;
   const input = { messages: body.messages };
   for (const k of PASS) if (body[k] !== undefined) input[k] = body[k];
@@ -163,7 +164,7 @@ async function complete(env, ctx, who, body) {
   if (model.startsWith('pool/')) {
     const { chat: allowed } = await poolModels(env);
     if (!allowed.has(model)) return json({ error: `unknown pool model; these exist: ${[...allowed].join(', ')}` }, 400);
-    return poolChat(env, ctx, who, model, input, stream, gateway);
+    return poolChat(env, ctx, who, model, input, stream, gateway, signal);
   }
 
   // Other companies' models from Cloudflare's catalog (`<author>/<model>`, no
@@ -178,7 +179,7 @@ async function complete(env, ctx, who, body) {
   const started = Date.now();
   let result;
   try {
-    result = await env.AI.run(model, judge?.anthropic ? toAnthropic(input) : input, gateway);
+    result = await lasting(env.AI.run(model, judge?.anthropic ? toAnthropic(input) : input, gateway));
   } catch (err) {
     const error = String(err?.message ?? err);
     await record(env, who, model, {}, { latency: Date.now() - started, error, streamed: stream });
@@ -187,7 +188,7 @@ async function complete(env, ctx, who, body) {
   }
 
   if (!stream) {
-    await record(env, who, model, readUsage(result), { latency: Date.now() - started, streamed: false });
+    await lasting(record(env, who, model, readUsage(result), { latency: Date.now() - started, streamed: false }));
     return json(toOpenAI(model, result));
   }
 
@@ -245,6 +246,7 @@ async function complete(env, ctx, who, body) {
     return out;
   };
   const reader = result.getReader();
+  signal?.addEventListener('abort', () => { finish('client disconnected'); reader.cancel().catch(() => {}); });
   const out = new ReadableStream({
     async pull(controller) {
       try {
@@ -500,7 +502,7 @@ async function images(request, env, trusted = null) {
   if (!prompt) return json({ error: 'a prompt is needed' }, 400);
   const tries = body.model ? [String(body.model).replace(/^@cf\/[^/]+\//, '')] : IMAGE_TRIES;
   const { image: POOL_IMAGE_MODELS } = await poolModels(env);
-  if (POOL_IMAGE_MODELS.includes(tries[0])) return drawInPool(env, who, tries[0], prompt, body.size, body.seed);
+  if (POOL_IMAGE_MODELS.includes(tries[0])) return drawInPool(env, who, tries[0], prompt, body.size, body.seed, request.signal);
   if (!IMAGE_MODELS[tries[0]]) return json({ error: `model is one of ${[...Object.keys(IMAGE_MODELS), ...POOL_IMAGE_MODELS].join(', ')}` }, 400);
   let refs;
   try {
@@ -511,6 +513,7 @@ async function images(request, env, trusted = null) {
   let error;
   for (const name of tries) {
     const answer = await drawWith(env, who, IMAGE_MODELS[name], prompt, body.size, refs);
+    if (request.signal.aborted) break; // stopped: no second model
     if (answer.data) return json(answer);
     error = answer.error;
   }
@@ -560,7 +563,7 @@ async function drawWith(env, who, m, prompt, size, refs = []) {
 // size to the model (sides in multiples of 64, at most its own side) and says
 // what it drew. No computer online: 503, nothing in the cloud instead (the
 // person picked this model). Recorded like upscaling: $0, energy, served by.
-async function drawInPool(env, who, model, prompt, size, seed) {
+async function drawInPool(env, who, model, prompt, size, seed, signal) {
   if (prompt.length > POOL_IMAGE_PROMPT) return json({ error: `the prompt is too long for this model (at most ${POOL_IMAGE_PROMPT} characters)` }, 413);
   const [width, height] = String(size ?? '').split('x').map(Number);
   const started = Date.now();
@@ -569,7 +572,7 @@ async function drawInPool(env, who, model, prompt, size, seed) {
   const negative = await schoolPrompt(env, who.school_id, `pool-negative-${name}`);
   try {
     const res = await env.POOL.fetch('https://pool/image', {
-      method: 'POST',
+      method: 'POST', signal: stopWith(signal),
       headers: { 'content-type': 'application/json', 'x-visualia-school': who.school_id },
       body: JSON.stringify({ model: name, prompt, width, height, ...(Number.isInteger(seed) ? { seed } : {}), ...(negative != null ? { negative } : {}) }),
     });
@@ -584,7 +587,7 @@ async function drawInPool(env, who, model, prompt, size, seed) {
       data: [{ b64_json: result.image }], usage: result.usage ?? {}, served_by: result.served_by,
     });
   } catch (err) {
-    const error = String(err?.message ?? err);
+    const error = signal.aborted ? STOPPED : String(err?.message ?? err);
     await record(env, who, model, {}, { latency: Date.now() - started, streamed: false, error });
     return json({ error: 'image failed', detail: error }, 502);
   }
@@ -612,6 +615,19 @@ function toBase64(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+// The person pressed Stop or left. Work in the pool ends there: the signal reaches the pool, which
+// tells the computer to stop. A paid call can't be called back. Either way the request is let finish
+// (waitUntil), so its usage row, and what it cost, is still written.
+const STOPPED = 'stopped by the person who asked';
+const lasting = (work) => { waitUntil(work.catch(() => {})); return work; };
+// The caller's signal for a call to the pool, through a controller of our own: handed on as it is,
+// a request kept alive with waitUntil went on waiting for the pool (seen in workerd, 2026-12-30).
+function stopWith(signal) {
+  const c = new AbortController();
+  if (signal?.aborted) c.abort(); else signal?.addEventListener('abort', () => c.abort());
+  return c.signal;
 }
 
 // ---- upscaling: a picture 4x larger, on a classmate's computer -------------------
@@ -655,7 +671,7 @@ async function upscale(request, env, trusted = null) {
   }
   try {
     const res = await env.POOL.fetch('https://pool/upscale', {
-      method: 'POST',
+      method: 'POST', signal: stopWith(request.signal),
       headers: { 'content-type': 'application/json', 'x-visualia-school': who.school_id },
       body: JSON.stringify({ model: model.slice('pool/'.length), image }),
     });
@@ -670,7 +686,7 @@ async function upscale(request, env, trusted = null) {
       data: [{ b64_json: result.image }], usage: result.usage ?? {}, served_by: result.served_by,
     });
   } catch (err) {
-    const error = String(err?.message ?? err);
+    const error = request.signal.aborted ? STOPPED : String(err?.message ?? err);
     await record(env, who, model, {}, { latency: Date.now() - started, streamed: false, error });
     return json({ error: 'upscale failed', detail: error }, 502);
   }
@@ -704,7 +720,7 @@ async function poolPicture(request, env, trusted, { path, kind, busy, failed }) 
   const started = Date.now();
   try {
     const res = await env.POOL.fetch(`https://pool${path}`, {
-      method: 'POST',
+      method: 'POST', signal: stopWith(request.signal),
       headers: { 'content-type': 'application/json', 'x-visualia-school': who.school_id },
       body: JSON.stringify({ model: model.slice('pool/'.length), image }),
     });
@@ -719,7 +735,7 @@ async function poolPicture(request, env, trusted, { path, kind, busy, failed }) 
       data: [{ b64_json: result.image }], usage: result.usage ?? {}, served_by: result.served_by,
     });
   } catch (err) {
-    const error = String(err?.message ?? err);
+    const error = request.signal.aborted ? STOPPED : String(err?.message ?? err);
     await record(env, who, model, {}, { latency: Date.now() - started, streamed: false, error });
     return json({ error: failed, detail: error }, 502);
   }
@@ -812,13 +828,15 @@ async function poolModels(env) {
 
 const CONTINUE = 'Your answer above was cut off. Continue it from the exact word where it stopped, mid-sentence if it stopped mid-sentence. Do not repeat anything, do not comment, just continue.';
 
-async function poolChat(env, ctx, who, model, input, stream, gateway) {
+async function poolChat(env, ctx, who, model, input, stream, gateway, signal) {
   const fallback = env.POOL_FALLBACK || env.DEFAULT_MODEL;
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
   let gone = false;       // the caller disconnected
   let reading = null;     // the stream being relayed, cancelled if the caller leaves
-  writer.closed.catch(() => { gone = true; reading?.cancel().catch(() => {}); });
+  const left = () => { gone = true; reading?.cancel().catch(() => {}); };
+  writer.closed.catch(left);
+  signal?.addEventListener('abort', left);
   const shape = normaliser(model);
   const send = (chunks) => {
     if (!stream || gone || !chunks.length) return;
@@ -847,7 +865,7 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
       let res = null;
       try {
         res = await env.POOL.fetch('https://pool/job', {
-          method: 'POST',
+          method: 'POST', signal: stopWith(signal),
           headers: { 'content-type': 'application/json', 'x-visualia-school': who.school_id },
           body: JSON.stringify({ model: model.slice('pool/'.length), input }),
         });
@@ -890,6 +908,8 @@ async function poolChat(env, ctx, who, model, input, stream, gateway) {
         }
       }
     }
+
+    if (gone) return { servedBy: null }; // stopped before a computer took it: no paid model either
 
     // 2. The cloud: the whole answer, or the rest of it.
     servedModel = fallback;
@@ -1148,7 +1168,7 @@ async function dialect(request, env, ctx, d) {
   const body = await request.json().catch(() => null);
   let input;
   try { input = d.toChat(body); } catch (err) { return d.fail(400, String(err?.message ?? err)); }
-  const res = await complete(env, ctx, who, input);
+  const res = await complete(env, ctx, who, input, request.signal);
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
     return d.fail(res.status, [e.error, e.detail].filter(Boolean).join(': ') || `gateway ${res.status}`);

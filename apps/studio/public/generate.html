@@ -10,7 +10,6 @@
   main { max-width: 72rem; }
   form { display: grid; gap: var(--m); }
   .sizes { display: flex; gap: var(--l); flex-wrap: wrap; }
-  .go { display: flex; align-items: center; gap: var(--m); }
   .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--m); }
   figure { margin: 0; display: grid; gap: var(--s); align-content: start; }
   /* The picture's box takes the chosen shape before it arrives, so nothing jumps */
@@ -35,8 +34,8 @@
       <label><input type="radio" name="size" value="768x1024"><span data-text="draw-portrait"></span></label>
       <label><input type="radio" name="size" value="1024x768"><span data-text="draw-landscape"></span></label>
     </div>
-    <table class="pool models"><tbody id="models"></tbody></table>
-    <p class="go"><button type="submit" id="go" data-text="draw-go"></button><span id="elapsed" class="quiet"></span></p>
+    <div id="models"></div>
+    <p id="go"></p>
     <p class="quiet" id="status" aria-live="polite"></p>
   </form>
 
@@ -44,6 +43,9 @@
 </main>
 <script src="/text.js"></script>
 <script type="module">
+import { workButton, Stopped } from './work.js';
+import { modelList } from './list.js';
+import { poolState, poolWhere, watchPool } from './pool-state.js';
 await textReady;
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -80,68 +82,65 @@ const sizeFor = (m, size) => {
 };
 const usd = (x) => (x < 0.01 ? `$${x.toFixed(4)}` : `$${x.toFixed(3)}`);
 
-$('models').replaceChildren(...MODELS.map((m) => {
-  const box = el('input', { type: 'checkbox', name: 'model', value: m.id, id: `m-${m.id}`, checked: !!m.on });
-  return el('tr', {},
-    el('td', { className: 'pick' }, box),
-    el('td', { className: 'name' }, el('label', { htmlFor: box.id, textContent: t(`draw-name-${m.id}`) })),
-    el('td', { className: 'for quiet', textContent: t(`draw-for-${m.id}`) }),
-    el('td', { className: 'state quiet', textContent: m.pool ? t('draw-where-pool') : m.varies ? t('draw-price-varies') : m.price == null ? t('draw-price-unknown') : t('draw-price', { usd: usd(m.price) }) }));
-}));
-// A click anywhere on a row ticks it, as on the pool's join page.
-for (const tr of document.querySelectorAll('table.models tr')) {
-  tr.addEventListener('click', (e) => { if (!e.target.closest('input, label')) tr.querySelector('input').click(); });
-}
+const chosen = new Set(MODELS.filter((m) => m.on));
+const go = workButton({ t, label: t('draw-go') });
+$('go').append(go);
 
-// The button fills over time towards the slowest chosen model's usual time; the models
-// report no progress. The seconds go beside it.
-let ticking = null;
-function fill(usual) {
-  const t0 = performance.now();
-  $('go').classList.add('progress');
-  ticking = setInterval(() => {
-    const s = (performance.now() - t0) / 1000;
-    $('go').style.setProperty('--progress', `${Math.round(95 * (1 - Math.exp(-s / usual)))}%`);
-    $('elapsed').textContent = t('draw-seconds', { s: Math.floor(s) });
-  }, 200);
+let drawn = '';
+function showModels(pool) {
+  const rows = MODELS.map((m) => ({
+    id: m.id, name: t(`draw-name-${m.id}`), line: t(`draw-for-${m.id}`), model: m,
+    facts: {
+      where: m.pool ? poolWhere(m.id) : t('runs-paid'),
+      price: m.pool ? '' : m.varies ? t('draw-price-varies') : m.price == null ? t('draw-price-unknown') : usd(m.price),
+    },
+    ...(m.pool ? poolState(pool, m.id) : { state: t('state-ready') }),
+  }));
+  for (const r of rows) if (r.off) chosen.delete(r.model);
+  const now = JSON.stringify(rows);
+  if (now === drawn) return; // nothing new: leave the list, and where the keyboard is, alone
+  drawn = now;
+  const focus = document.activeElement?.closest?.('#models') && document.activeElement.id;
+  $('models').replaceChildren(modelList(rows, {
+    columns: [{ key: 'where', head: t('list-where') }, { key: 'price', head: t('list-price'), named: true }],
+    model: t('list-model'), state: t('list-state'), label: t('list-model'),
+    pick: 'several', picked: (r) => chosen.has(r.model), onPick: (r, on) => { if (on) chosen.add(r.model); else chosen.delete(r.model); },
+  }));
+  if (focus) $(focus)?.focus();
 }
-function unfill() {
-  clearInterval(ticking);
-  $('go').classList.remove('progress');
-  $('go').style.removeProperty('--progress');
-  $('elapsed').textContent = '';
-}
+await watchPool(showModels);
+if (!drawn) showModels(null);
 
 let urls = [];
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const prompt = $('prompt').value.trim();
-  const chosen = MODELS.filter((m) => $(`m-${m.id}`).checked);
-  if (!prompt) return;
-  if (!chosen.length) { $('status').textContent = t('draw-none'); return; }
+  const models = MODELS.filter((m) => chosen.has(m));
+  if (!prompt || go.button.disabled) return;
+  if (!models.length) { $('status').textContent = t('draw-none'); return; }
   const size = new FormData($('form')).get('size');
-  $('go').disabled = true;
   $('status').textContent = '';
   urls.forEach(URL.revokeObjectURL);
   urls = [];
-  fill(Math.max(...chosen.map((m) => m.usual)));
   // One card per model, filled as each answer comes back.
   // Each card's box has the picture's shape from the start (FLUX.1 schnell is always square).
   const [w, h] = size.split('x');
-  $('results').replaceChildren(...chosen.map((m) => {
+  $('results').replaceChildren(...models.map((m) => {
     const box = el('div', { className: 'box quiet', textContent: t('draw-waiting') });
     box.style.setProperty('--shape', m.square ? '1 / 1' : `${w} / ${h}`);
     return el('figure', { id: `r-${m.id}` }, box, el('figcaption', {}, el('b', { textContent: t(`draw-name-${m.id}`) })));
   }));
-  await Promise.all(chosen.map(async (m) => {
+  // One button for them all, filling towards the slowest one's usual time. Stop keeps the pictures that are back.
+  let paid = false; // a paid picture was still being made when it was stopped
+  await go.run(Math.max(...models.map((m) => m.usual)), (signal) => Promise.all(models.map(async (m) => {
     const card = $(`r-${m.id}`);
     const t0 = performance.now();
     try {
       const res = await fetch('/api/images', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal,
         body: JSON.stringify({ prompt, size: sizeFor(m, size), model: m.id }),
       });
-      const body = await res.json().catch(() => ({}));
+      const body = await res.json().catch((err) => { if (signal.aborted) throw err; return {}; });
       if (m.pool && res.status === 503) throw Object.assign(new Error(t('draw-none-pool')), { plain: true });
       if (!body.data) throw new Error(body.detail ?? body.error ?? res.status);
       const bytes = Uint8Array.from(atob(body.data[0].b64_json), (c) => c.charCodeAt(0));
@@ -159,14 +158,17 @@ $('form').addEventListener('submit', async (e) => {
             : t('draw-done', { s, size: body.size, cost: cost == null ? t('draw-cost-unknown') : usd(cost) }) }),
           el('br'), el('a', { href: url, download: `${m.id.replace('/', '-')}.${m.pool ? 'png' : 'jpg'}`, textContent: t('draw-download') })));
     } catch (err) {
+      if (signal.aborted && !m.pool) paid = true;
       const box = card.querySelector('.box');
       box.textContent = '';
       card.replaceChildren(box, el('figcaption', {}, el('b', { textContent: t(`draw-name-${m.id}`) }), el('br'),
-        el('span', { className: 'quiet', textContent: err.plain ? err.message : t('draw-failed', { why: String(err.message ?? err).slice(0, 160) }) })));
+        el('span', { className: 'quiet', textContent: signal.aborted ? t('work-stopped') : err.plain ? err.message : t('draw-failed', { why: String(err.message ?? err).slice(0, 160) }) })));
     }
-  }));
-  unfill();
-  $('go').disabled = false;
+  }))).catch(async (err) => {
+    if (!(err instanceof Stopped)) throw err;
+    await new Promise((r) => setTimeout(r)); // the cards say so first
+    if (paid) $('status').textContent = t('stopped-paid');
+  });
 });
 </script>
 </body>

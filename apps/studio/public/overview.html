@@ -160,7 +160,7 @@ async function now() {
     return;
   }
   $('now-state').textContent = t('now-updated', { time: clock(s.at) });
-  $('now-count').textContent = s.online ? t('now-count', { n: num(s.online), busy: num(s.busy) }) : t('now-empty');
+  $('now-count').textContent = s.online === 1 ? t('now-count-one', { busy: num(s.busy) }) : s.online ? t('now-count', { n: num(s.online), busy: num(s.busy) }) : t('now-empty');
   $('computers').innerHTML = s.computers.map((c) => `<li>
     <span>${c.busy ? `<b>${t('now-busy')}</b>` : `<span class="quiet">${t('now-idle')}</span>`} · ${escape(t(`computer-${c.kind}`, { tag: c.tag }))}${c.job ? ` · ${escape(t('job-on', { kind: poolKind(c.job.kind), model: short(c.job.model) }))}` : ''}</span>
     <span class="quiet">${escape(c.models.length ? t('computer-models', { models: c.models.map(short).join(', ') }) : t('computer-no-models'))}</span>

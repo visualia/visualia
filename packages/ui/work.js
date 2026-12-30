@@ -2,7 +2,7 @@
 // (tried out on /ui). It keeps its label and place and fills from the left. Beside it, in this
 // order: the number, Stop, a few words. Copied into each app at build, next to text.js.
 //
-//   const go = workButton({ t, label: t('upscale-go') });     // no onRun: a form's submit button
+//   const go = workButton({ t, label: 'Make larger' });         // no onRun: a form's submit button
 //   go.set({ state: 'running', percent: 42 });                // progress known: a percent
 //   const answer = await go.run(8, (signal) => fetch(url, { signal }));  // not known: seconds
 //
