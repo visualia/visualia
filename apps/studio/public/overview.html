@@ -130,6 +130,8 @@ const wh = (j) => t('wh', { n: whOf(j / 3600) });
 const clock = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const short = (model) => String(model).split('/').pop();
+// Model names people read are in text.json as task-model-<id>, as on Task. An unknown model shows its id.
+const modelName = (model) => { const id = short(model), name = t(`task-model-${id}`); return name === `task-model-${id}` ? id : name; };
 const kind = (k) => t(`kind-${k.replace(' ', '-')}`);
 // The pool names its job kinds as its routes do: 'image' is the registry's 'picture'.
 const poolKind = (k) => kind(k === 'image' ? 'picture' : k);
@@ -152,15 +154,15 @@ async function now() {
   $('now-state').textContent = t('now-updated', { time: clock(s.at) });
   $('now-count').textContent = s.online === 1 ? t('now-count-one', { busy: num(s.busy) }) : s.online ? t('now-count', { n: num(s.online), busy: num(s.busy) }) : t('now-empty');
   $('computers').innerHTML = s.computers.map((c) => `<li>
-    <span>${c.busy ? `<b>${t('now-busy')}</b>` : `<span class="quiet">${t('now-idle')}</span>`} · ${escape(t(`computer-${c.kind}`, { tag: c.tag }))}${c.job ? ` · ${escape(t('job-on', { kind: poolKind(c.job.kind), model: short(c.job.model) }))}` : ''}</span>
-    <span class="quiet">${escape(c.models.length ? t('computer-models', { models: c.models.map(short).join(', ') }) : t('computer-no-models'))}</span>
+    <span>${c.busy ? `<b>${t('now-busy')}</b>` : `<span class="quiet">${t('now-idle')}</span>`} · ${escape(t(`computer-${c.kind}`, { tag: c.tag }))}${c.job ? ` · ${escape(t('job-on', { kind: poolKind(c.job.kind), model: modelName(c.job.model) }))}` : ''}</span>
+    <span class="quiet">${escape(c.models.length ? t('computer-models', { models: c.models.map(modelName).join(', ') }) : t('computer-no-models'))}</span>
   </li>`).join('');
   $('running').innerHTML = s.running.length
-    ? s.running.map((r) => `<li>${escape(t('running-row', { n: num(r.n), kind: poolKind(r.kind), model: short(r.model) }))}</li>`).join('')
+    ? s.running.map((r) => `<li>${escape(t('running-row', { n: num(r.n), kind: poolKind(r.kind), model: modelName(r.model) }))}</li>`).join('')
     : `<li class="quiet">${t('running-none')}</li>`;
   $('missed-since').textContent = t('missed-since', { time: when(s.since) });
   $('missed').innerHTML = s.not_served.length
-    ? s.not_served.map((m) => `<li><span>${escape(t('missed-row', { n: num(m.n), kind: poolKind(m.kind), model: short(m.model) }))}</span>
+    ? s.not_served.map((m) => `<li><span>${escape(t('missed-row', { n: num(m.n), kind: poolKind(m.kind), model: modelName(m.model) }))}</span>
         <span class="quiet">${FALLS_BACK.has(m.kind) ? t('missed-paid') : t('missed-not-done')}</span></li>`).join('')
     : `<li class="quiet">${t('missed-none')}</li>`;
 }
@@ -216,7 +218,7 @@ async function load(period) {
     [t('col-cost'), (r) => money(r.cost), 1],
   ]) : `<tr><td class="quiet">${t('none-yet')}</td></tr>`;
   $('models').innerHTML = d.school.models.length ? table(d.school.models, [
-    [t('col-model'), (r) => escape(short(r.model))],
+    [t('col-model'), (r) => escape(modelName(r.model))],
     [t('col-where'), (r) => where(r.where)],
     [t('col-jobs'), jobsCell, 1],
     [t('col-energy'), energy],

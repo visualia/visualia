@@ -34,6 +34,7 @@
         { "model": "pool/qwen3.5-9b", "where": "pool", "catalog": "qwen3.5-9b", "limits": { "promptChars": 48000, "maxTokens": 8000 },
           "measured": { "firstTokenSeconds": 0.5, "coldFirstTokenSeconds": 6.3, "tokens": 177, "joulesChip": 184, "on": "M2 Pro (eka-teacher)", "source": "plans/pool.md:300" } },
         { "model": "pool/gemma4-26b", "where": "pool", "limits": { "promptChars": 48000, "maxTokens": 8000 } },
+        { "model": "pool/qwen3.5-4b", "where": "pool", "note": "Tabs in the pool (WebLLM)", "limits": { "promptChars": 12000, "maxTokens": 2048 } },
         { "model": "pool/qwen3-4b", "where": "pool", "note": "Tabs in the pool (WebLLM)", "limits": { "promptChars": 12000, "maxTokens": 2048 } },
         { "model": "pool/qwen2.5-1.5b", "where": "pool", "note": "Tabs in the pool (WebLLM)", "limits": { "promptChars": 12000, "maxTokens": 2048 } },
         { "model": "google/gemini-3.8-flash", "where": "paid", "note": "A judge: no streaming", "source": "apps/gateway/src/index.js JUDGES" },

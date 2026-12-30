@@ -49,6 +49,12 @@ const FITS = {
   upscale: (m) => m.work === 'upscale',
 };
 
+// A pool model has one name on every page: the one on the pool's list, which the Join page and the app show.
+if (POOL) {
+  const words = JSON.parse(read('apps/studio/public/text.json'));
+  for (const m of POOL) ok(words[`task-model-${m.name}`] === m.label, `${m.name}: the studio calls it "${words[`task-model-${m.name}`]}", the pool's list "${m.label}"`);
+}
+
 const ids = new Set();
 for (const k of jobs()) {
   ok(/^[a-z]+$/.test(k.id) && !ids.has(k.id), `${k.id}: a unique lower-case id`);

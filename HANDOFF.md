@@ -20,25 +20,21 @@ explained, plans for the talks, and Depth live on the pool).
 
 ## Right now
 
-**2026-12-30, late: one model list, built on branch `model-delivery` in both repos, not merged or deployed.**
+**2026-12-30, late: one model list, merged and deployed** (pool server and studio; ids in `worklog/2026-12.md`).
 `plans/model-delivery.md` has the decisions.
 
 - **What changes:** the pool server, the app and the Join page read one file, `worker/src/models.json` (visualia-pool);
   `built-in.mjs` writes the app's own copy. `npm run check-models` asks the server for every listed file, and CI runs it
   on every push. How to add a model: visualia-pool `worker/README.md`, "Models".
-- **State:** visualia-pool `4f70dc5`, pushed, CI run 52779511208 passed everywhere (Mac, Windows and Linux builds too).
-  visualia: the same branch name, committed on the work Mac, not pushed. Both repos' tests pass.
-- **Already live:** only ChilloutMix's file. It was a 404, so Get failed; `/app/files/` answers 200 now and its SHA-256 is
+- **ChilloutMix's file** is live. It was a 404, so Get failed; `/app/files/` answers 200 now and its SHA-256 is
   the author's. Not tried: Get in the app.
 - **ChilloutMix stays** (teacher: "I want that model"). It needs `sd-cli` by hand (`~/.visualia/sd-cli`); offered, not
   answered: the app downloads it itself. No commercial use, published images must name the model (`NOTICE.md`). The
   negative prompt steers away from nudity but nothing checks the image.
 - **Off:** copying the chat models to our own server (72.5 GB, a second host name). Code and test are there. R2's price
   not looked up.
-- **Before merging:** a real chat model on the new Join page in Chrome, both one already downloaded (it must not download
-  again) and a new one. Only depth has run on the new page.
-- **Then, asked and not answered:** merge both branches, deploy the pool server and the studio. The app's part (the list's
-  names and lines) goes into 0.5.4. The old 0.5.x apps read the same `/app/models` as before, with two added fields.
+- **Next:** app 0.5.4 (the list's names and lines; installed apps still show the old ones), and should Estonian text skip the
+  4B browser models, as it skips the 1.5B? The app takes at most 8 models and has 7: raise the limit in 0.5.4.
 - **After that:** the handoff doc for the course team, and on the M1: Update, join, Remove background, Stop in a long chat.
 
 **2026-12-29: local models make a project's pages, deployed.** Migration 0015 live, studio `d7495c12`. The project page
