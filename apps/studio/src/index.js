@@ -171,10 +171,10 @@ export default {
       if (url.pathname === '/task') return page(env, request, '/task');
       // The usage page became Overview (plans/surfaces.md): old links still land.
       if (url.pathname === '/usage') return Response.redirect(`${url.origin}/overview`, 301);
-      if (url.pathname === '/upscale') return page(env, request, '/upscale');
+      // Task took over the pages for one kind of work each (2026-12-30).
+      const kind = { '/generate': 'picture', '/draw': 'picture', '/upscale': 'upscale', '/cutout': 'cutout' }[url.pathname];
+      if (kind) return Response.redirect(`${url.origin}/task?do=${kind}`, 301);
       if (url.pathname === '/prompts') return page(env, request, '/prompts');
-      if (url.pathname === '/cutout') return page(env, request, '/cutout');
-      if (url.pathname === '/generate' || url.pathname === '/draw') return page(env, request, '/generate');
       // How well models know countries; /estonia was its first address.
       if (url.pathname === '/visuals' || url.pathname === '/estonia') return page(env, request, '/visuals');
       return env.ASSETS.fetch(request);
@@ -191,25 +191,6 @@ async function api(request, url, env, person) {
   const school = await schoolOf(env, person);
   if (parts[1] === 'boards') return boards(request, env, school, person, parts);
   if (parts[1] === 'prompts') return prompts(request, env, school, person, parts);
-  // POST /api/images { prompt, size, model } -> the gateway's answer as it is
-  // (generate.html): the prompt goes to the model as typed, nothing added.
-  if (parts[1] === 'images' && request.method === 'POST') {
-    return env.GATEWAY.fetch('https://gateway/v1/images', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body, signal: request.signal,
-    });
-  }
-  // POST /api/cutout { image } -> the gateway's answer as it is (cutout.html).
-  if (parts[1] === 'cutout' && request.method === 'POST') {
-    return env.GATEWAY.fetch('https://gateway/v1/cutout', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body, signal: request.signal,
-    });
-  }
-  // POST /api/upscale { image, model } -> the gateway's answer as it is (upscale.html).
-  if (parts[1] === 'upscale' && request.method === 'POST') {
-    return env.GATEWAY.fetch('https://gateway/v1/upscale', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-visualia-person': person }, body: request.body, signal: request.signal,
-    });
-  }
   if (parts[1] !== 'projects') return json({ error: 'not found' }, 404);
 
   // Everyone's work: the projects shared with the class, latest change first;

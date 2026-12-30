@@ -90,16 +90,17 @@ const secs = (ms) => (ms / 1000).toLocaleString('en', { maximumFractionDigits: 1
 
 const { tasks, last } = await (await fetch('/api/task')).json();
 let after = last;
-let kind = tasks[0];
-let model = null;
+const asked = new URLSearchParams(location.search).get('do'); // /task?do=upscale: the old pages' addresses land here
+let kind = tasks.find((k) => k.id === asked) ?? tasks[0];
+const picked = new Set(); // the models ticked, of this kind
 let pool = null; // Overview's Now, or null when the pool can't be reached
-// One button for the whole visit: changing the task or the model redraws the form around it, and a run keeps its Stop.
+// One button for the whole visit: changing the task redraws the form around it, and a run keeps its Stop.
 const go = workButton({ t, label: t('task-go') });
 
 // ---- Task ----------------------------------------------------------------------
 $('kinds').replaceChildren(...tasks.map((k) => {
   const box = el('input', { type: 'radio', name: 'kind', value: k.id, checked: k === kind });
-  box.addEventListener('change', () => { kind = k; pickModel(null); });
+  box.addEventListener('change', () => { kind = k; history.replaceState(null, '', `/task?do=${k.id}`); showKind(); });
   return el('li', {}, el('label', {}, box, el('span', { className: 'what' },
     el('span', { textContent: t(`task-kind-${k.id}`) }))));
 }));
@@ -134,21 +135,23 @@ function showModels() {
       ...stateOf(m),
     };
   });
-  const now = JSON.stringify([kind.id, rows, model?.model]);
+  const now = JSON.stringify([kind.id, rows, [...picked].map((m) => m.model)]);
   if (now === drawn) return; // nothing new: leave the list, and where the keyboard is, alone
   drawn = now;
   const focus = document.activeElement?.closest?.('#models') && document.activeElement.id;
   $('models').replaceChildren(modelList(rows, {
     columns: [{ key: 'where', head: t('list-where') }, { key: 'price', head: t('list-price') }],
     model: t('list-model'), state: t('list-state'), label: t('task-models'),
-    pick: 'one', picked: (r) => r.model === model, onPick: (r) => pickModel(r.model),
+    pick: 'several', picked: (r) => picked.has(r.model), onPick: (r, on) => { if (on) picked.add(r.model); else picked.delete(r.model); ready(); },
   }));
   if (focus) $(focus)?.focus();
 }
 
-// The model asked for, else the first that can be used now.
-function pickModel(m) {
-  model = m ?? kind.models.find((x) => !stateOf(x).off) ?? kind.models[0] ?? null;
+// A kind starts with the first of its models that can be used now.
+function showKind() {
+  picked.clear();
+  const first = kind.models.find((m) => !stateOf(m).off);
+  if (first) picked.add(first);
   showModels();
   showForm();
 }
@@ -156,15 +159,18 @@ function pickModel(m) {
 function now(state) {
   pool = state;
   $('pool').textContent = !pool ? t('task-pool-unreachable') : pool.online === 1 ? t('task-pool-one', { busy: pool.busy }) : pool.online ? t('task-pool', { n: pool.online, busy: pool.busy }) : t('task-pool-empty');
-  if (drawn) { showModels(); ready(); }
+  if (!drawn) return;
+  for (const m of picked) if (stateOf(m).off) picked.delete(m);
+  showModels();
+  ready();
 }
 
 // ---- Workspace -----------------------------------------------------------------
 // The form follows the kind's inputs in the registry. Optional inputs (reference
 // pictures) are left for later.
-const SIZES = [['1024x1024', 'draw-square'], ['768x1024', 'draw-portrait'], ['1024x768', 'draw-landscape']];
+const SIZES = [['1024x1024', 'square'], ['768x1024', 'portrait'], ['1024x768', 'landscape']];
 // The upscale models that redraw: they follow an instruction, the school's (/prompts) unless changed here.
-const redraws = (k = kind, m = model) => k.id === 'upscale' && m?.where === 'paid';
+const redraws = (k, m) => k.id === 'upscale' && m?.where === 'paid';
 let instruction = null;
 
 function showForm() {
@@ -176,23 +182,27 @@ function showForm() {
     } else if (input.type === 'image') {
       fields.push(drop());
     } else if (input.type === 'size') {
-      fields.push(el('div', { className: 'sizes' }, ...SIZES.map(([value, key], i) =>
-        el('label', {}, el('input', { type: 'radio', name: 'size', value, checked: i === 0 }), el('span', { textContent: t(key) })))));
+      fields.push(el('div', { className: 'sizes' }, ...SIZES.map(([value, shape], i) =>
+        el('label', {}, el('input', { type: 'radio', name: 'size', value, checked: i === 0 }), el('span', { textContent: t(`task-size-${shape}`) })))));
     }
   }
-  if (redraws()) {
+  if (kind.models.some((m) => redraws(kind, m))) { // shown by ready(), while a model that uses it is ticked
     const box = el('textarea', { id: 'in-instruction', rows: 4 });
     instructionDefault().then((text) => { if (!box.value) box.value = text; });
-    fields.push(el('label', {}, el('span', { textContent: t('upscale-instruction') }), box));
+    fields.push(el('label', { id: 'instruction', hidden: true }, el('span', { textContent: t('upscale-instruction') }), box));
   }
   fields.push(el('p', {}, go));
   $('form').replaceChildren(...fields);
   ready();
 }
 
-// Run is off while the model picked can't be used; the list says why. A run in progress is left alone.
+// Run is off while no model is ticked. A run in progress is left alone.
 let running = false;
-function ready() { if (!running) go.set({ state: !model || stateOf(model).off ? 'off' : 'idle' }); }
+function ready() {
+  const box = $('instruction');
+  if (box) box.hidden = ![...picked].some((m) => redraws(kind, m));
+  if (!running) go.set({ state: picked.size ? 'idle' : 'off' });
+}
 
 // The picture's drop zone (visualia.css .drop): the file field covers it, the chosen picture shows beside the words.
 function drop() {
@@ -278,7 +288,7 @@ async function chat(text, r, signal) {
     const body = await answerOf(res, r.model);
     return { type: 'text', text: body.choices?.[0]?.message?.content ?? '' };
   }
-  Object.assign(r, { type: 'text', text: '' });
+  r.text = '';
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let rest = '';
   for (;;) {
@@ -294,23 +304,21 @@ async function chat(text, r, signal) {
       try { chunk = JSON.parse(data); } catch { continue; }
       if (chunk.error) throw new Error(chunk.error.message ?? chunk.error);
       const piece = chunk.choices?.[0]?.delta?.content;
-      if (piece) { r.text += piece; showOutput(r); }
+      if (piece) { r.text += piece; showOutput(); }
     }
   }
-  return r;
+  return { type: 'text', text: r.text };
 }
 
-async function run(form, r, signal) {
-  const k = kind, m = model; // as they were when Run was pressed
-  const text = form.querySelector('#in-text')?.value.trim();
-  const file = form.querySelector('#in-image')?.files[0];
-  if (k.id === 'chat') { r.input = text; return chat(text, r, signal); }
+// One model's part of a run. `ask` is the form as it was when Run was pressed.
+async function runOne(ask, r, signal) {
+  const { k, text, file, words, chosen } = ask, m = r.model;
+  if (k.id === 'chat') return chat(text, r, signal);
   if (k.id === 'picture') {
-    const size = sizeFor(new FormData(form).get('size'), m);
+    const size = sizeFor(chosen, m);
     const res = await fetch('/api/task/picture', { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify({ prompt: text, size, model: m.model }) });
-    return { input: text, ...picture(await answerOf(res, m)) };
+    return picture(await answerOf(res, m));
   }
-  const words = form.querySelector('#in-instruction')?.value.trim();
   const pic = await prepare(file, k, m);
   if (pic.shrunk) $('status').textContent = t('upscale-shrunk', { w: pic.w, h: pic.h });
   const extra = {};
@@ -318,38 +326,40 @@ async function run(form, r, signal) {
     if (words && words !== (await instructionDefault()).trim()) extra.prompt = words;
   }
   const res = await fetch(`/api/task/${k.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify({ image: pic.url, model: m.model, ...extra }) });
-  return { input: file.name, before: pic.url, ...picture(await answerOf(res, m)) };
+  return picture(await answerOf(res, m));
 }
 
 // ---- Output, receipt, earlier runs ------------------------------------------------
+// A run: { kind, input, parts: [{ model, type, text | url, note }], rows }. One part a model.
 const runs = [];
 let shown = null, beside = null;
 
-function figureOf(r) {
-  if (r.type === 'text') return el('figure', {}, el('div', { className: 'text', textContent: r.text || '…' }), caption(r));
-  const img = el('img', { src: r.url, alt: r.input ?? '', className: r.kind === 'cutout' ? 'checker' : '' });
-  const download = el('a', { href: r.url, download: `${r.kind}-${short(r.model.model)}.${r.ext}`, textContent: t('task-download') });
-  return el('figure', {}, img, caption(r, download));
+function figureOf(run, r) {
+  const title = el('b', { textContent: name(r.model) });
+  const quiet = (text) => el('span', { className: 'quiet', textContent: text });
+  if (!r.type) return el('figure', {}, title, r.text ? el('div', { className: 'text', textContent: r.text }) : null, r.note || !r.text ? quiet(r.note ?? t('task-waiting')) : null);
+  if (r.type === 'text') return el('figure', {}, title, el('div', { className: 'text', textContent: r.text || '…' }));
+  const img = el('img', { src: r.url, alt: run.input ?? '', className: run.kind === 'cutout' ? 'checker' : '' });
+  return el('figure', {}, title, img, el('a', { href: r.url, download: `${run.kind}-${short(r.model.model)}.${r.ext}`, textContent: t('task-download') }));
 }
-const caption = (r, ...more) => el('figcaption', { className: 'quiet' },
-  t('task-run-line', { kind: t(`task-kind-${r.kind}`), model: name(r.model) }), ...more.flatMap((m) => [' · ', m]));
 
-// The run shown, and one earlier run beside it to compare; `live` is a chat still streaming.
-function showOutput(live) {
-  const list = [live ?? shown, beside].filter(Boolean);
-  $('out').replaceChildren(...[...new Set(list)].map(figureOf));
+// The run shown, and one earlier run after it to compare.
+function showOutput() {
+  $('out').replaceChildren(...[shown, beside].filter(Boolean).flatMap((run) => run.parts.map((r) => figureOf(run, r))));
 }
 
 function receiptLine(row) {
-  if (/^(stopped by the person|client disconnected)/.test(row.error ?? '')) return t('task-row-stopped');
-  if (!row.ok) return t('task-row-failed', { why: String(row.error ?? '').slice(0, 160) });
+  const known = [t(`task-model-${short(row.model)}`)].find((x) => !x.startsWith('task-model-')) ?? short(row.model);
+  const line = (text) => t('task-receipt-model', { model: known, text });
+  if (/^(stopped by the person|client disconnected)/.test(row.error ?? '')) return line(t('task-row-stopped'));
+  if (!row.ok) return line(t('task-row-failed', { why: String(row.error ?? '').slice(0, 160) }));
   const where = row.served_by
     ? t('task-ran-pool', { s: secs(row.latency_ms ?? 0), who: row.served_by, how: row.served_kind ? t(`task-how-${row.served_kind}`) : '' })
-    : t('task-ran-paid', { s: secs(row.latency_ms ?? 0), model: t(`task-model-${short(row.model)}`) });
+    : t('task-ran-paid', { s: secs(row.latency_ms ?? 0) });
   const energy = row.energy_j != null ? t('task-energy', { wh: whOf(row.energy_j) })
     : row.served_by ? t('task-energy-none') : t('task-energy-paid');
   const cost = row.cost_usd != null ? money(row.cost_usd) : t('task-cost-none');
-  return t('task-receipt-line', { where, energy, cost });
+  return line(t('task-receipt-line', { where, energy, cost }));
 }
 
 function showReceipt(r) {
@@ -366,7 +376,7 @@ function showEarlier() {
     show.addEventListener('click', () => { shown = r; if (beside === r) beside = null; showAll(); });
     const side = el('button', { type: 'button', textContent: beside === r ? t('task-unbeside') : t('task-beside'), disabled: r === shown });
     side.addEventListener('click', () => { beside = beside === r ? null : r; showAll(); });
-    const li = el('li', {}, el('span', { textContent: t('task-run-line', { kind: t(`task-kind-${r.kind}`), model: name(r.model) }) }),
+    const li = el('li', {}, el('span', { textContent: t('task-run-line', { kind: t(`task-kind-${r.kind}`), model: r.parts.map((x) => name(x.model)).join(', ') }) }),
       el('span', { className: 'quiet', textContent: (r.input ?? '').slice(0, 60) }), show, side);
     if (r === shown) li.setAttribute('aria-current', 'true');
     return li;
@@ -375,22 +385,46 @@ function showEarlier() {
 
 function showAll() { showOutput(); showReceipt(shown); showEarlier(); }
 
+// The ticked models run at once, but the pool's one after another: it has no queue, and one
+// computer does one piece of work at a time.
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!model || go.button.disabled) return;
-  const form = e.currentTarget;
+  if (!picked.size || go.button.disabled) return;
+  const form = e.currentTarget, k = kind;
+  const file = form.querySelector('#in-image')?.files[0];
+  const ask = { k, file, text: form.querySelector('#in-text')?.value.trim(), words: form.querySelector('#in-instruction')?.value.trim(), chosen: new FormData(form).get('size') };
+  const now = { kind: k.id, input: ask.text ?? file?.name, parts: k.models.filter((m) => picked.has(m)).map((model) => ({ model })), rows: [] };
   $('status').textContent = '';
   showReceipt(null);
-  const r = { kind: kind.id, model };
+  shown = now;
+  beside = null;
+  showOutput();
+  const usualOf = (r) => r.model.measured?.seconds ?? r.model.usualSeconds ?? USUAL[k.id] ?? 10;
+  const pool = now.parts.filter((r) => r.model.where === 'pool'), paid = now.parts.filter((r) => r.model.where !== 'pool');
+  const usual = Math.max(pool.reduce((sum, r) => sum + usualOf(r), 0), ...paid.map(usualOf));
   let stopped = false;
   running = true;
   try {
-    Object.assign(r, await go.run(model.measured?.seconds ?? USUAL[kind.id] ?? 10, (signal) => run(form, r, signal)));
+    await go.run(usual, async (signal) => {
+      const one = async (r) => {
+        try {
+          Object.assign(r, await runOne(ask, r, signal));
+        } catch (err) {
+          if (signal.aborted) return;
+          r.note = err instanceof Plain ? err.message : t('task-failed', { why: String(err.message ?? err).slice(0, 160) });
+        }
+        if (!signal.aborted) showOutput();
+      };
+      await Promise.all([...paid.map(one), (async () => { for (const r of pool) if (!signal.aborted) await one(r); })()]);
+    });
     $('status').textContent = '';
   } catch (err) {
-    stopped = err instanceof Stopped;
-    $('status').textContent = stopped ? (r.model.where === 'paid' ? t('stopped-paid') : '')
-      : err instanceof Plain ? err.message : t('task-failed', { why: String(err.message ?? err).slice(0, 160) });
+    if (!(err instanceof Stopped)) throw err;
+    stopped = true;
+    const cut = now.parts.filter((r) => !r.type && !r.note);
+    for (const r of cut) r.note = t('task-row-stopped');
+    $('status').textContent = cut.some((r) => r.model.where === 'paid') ? t('stopped-paid') : '';
+    showOutput();
   } finally {
     running = false;
     if (!stopped) ready();
@@ -400,13 +434,14 @@ $('form').addEventListener('submit', async (e) => {
   try {
     const { rows } = await (await fetch(`/api/task/receipt?after=${after}`)).json();
     if (rows.length) after = rows.at(-1).id;
-    r.rows = rows;
-  } catch { r.rows = []; }
-  if (r.type) { runs.push(r); shown = r; showAll(); } else showReceipt(r);
+    now.rows = rows;
+  } catch { /* the receipt says there is none */ }
+  runs.push(now);
+  if (shown === now) showAll(); else showEarlier();
 });
 
 await watchPool(now);
-pickModel(null);
+showKind();
 </script>
 </body>
 </html>
