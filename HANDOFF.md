@@ -30,6 +30,11 @@ with the computer. Built by CI, since ThreatLocker kills Rust build scripts on t
 from the `visualia-pool-macos` artifact, then `publish-update.mjs`. Not yet run on a real Mac. Then on the M1: Update,
 remove its old login item by hand, Get "Remove background" (224 MB), then a cutout on https://visualia.space/task.
 To go back, put `app/target/release/bundle/macos/latest-before-0.5.2.json` (work Mac only) up as `latest.json`.
+It is killed on the work Mac (exit 137, most likely ThreatLocker), also from `/Applications`.
+**2026-12-30: Windows and Linux 0.5.2 up for download** (`/app/download/windows-x86_64`, `/linux-x86_64`; pool
+`b44b70f6`). CI opens both and takes a picture of the window; key, join and a job not tried on either. They don't update
+themselves: Linux needs only a signature in `latest.json`, Windows needs an NSIS installer. The Windows builds before
+`f435c29` have a window without words or styles (CI skipped `prepare-app`): don't use them.
 A second teacher account, `eka-teacher-2`, exists for the co-lecturer.
 
 **2026-12-06: the Task page deployed and pushed** (gateway `642f14e8`, studio `ca2c61f0`). Checked live as
