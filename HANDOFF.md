@@ -30,10 +30,10 @@ an installer (NSIS, current user). All three are in one `latest.json`, so the ap
 older test build to 0.5.3 on Windows and Linux, and the live files match the CI files (SHA-256). Not tried: 0.5.3 on a
 real Mac, 0.5.2 to 0.5.3 on a real computer, and key, join and a job on Windows or Linux. To go back, put
 `app/target/release/bundle/macos/latest-before-0.5.3.json` (work Mac only) up as `latest.json`.
-**Built, not pushed or deployed:** Task for several models at once instead of Generate, Upscale and Remove background,
-the Join page as one list with checkboxes and no CDN, reviewed texts, and the shared model list and work button with Stop, here on `ui-model-lists` and in
-visualia-pool on `model-lists` (the app part goes into 0.5.4). Deploy the pool Worker, gateway and studio together, then
-test Stop from a real browser.
+**2026-12-30: live.** Task for several models at once instead of Generate, Upscale and Remove background, the Join page as
+one list with checkboxes and no CDN, reviewed texts, and the shared model list and work button with Stop. Both repos are
+on `main`; versions and rollback ids are in `worklog/2026-12.md`. Stop tried live with a browser in the pool, not yet with
+a Pool app. The app's own part (new list and texts) goes into 0.5.4.
 
 **2026-12-29: app 0.5.2 published for Macs with Apple Silicon** (visualia-pool `e15c23e`): Remove background, and no start
 with the computer. Built by CI, since ThreatLocker kills Rust build scripts on the work Mac; signed for updates there
