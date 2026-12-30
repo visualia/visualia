@@ -33,7 +33,7 @@ AI, run per school. EKA's course (ekai) is the first school. Start with
 - Talk material is in `~/personal/talks` (`kristjanjansen/talks`, private).
 - `npm run setup` links `apps/pool`, `apps/pool-app`, `apps/m1-worker`, `research`
   and the moved `evals/*` back here (git-ignored), so old paths still open.
-  `npm run dev` runs gateway, studio and pool locally (README).
+  `npm run dev` runs gateway, studio and pool locally (`RUN.md`).
 
 ## positron or visualia: where a thing lives
 
