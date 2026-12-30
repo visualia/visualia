@@ -1,5 +1,5 @@
 ---
-status: next
+status: building
 ---
 
 # Model delivery: one list, one place
@@ -58,3 +58,15 @@ Steps 1 to 3 change no download for anyone. Step 5 is the uncertain one, so test
 
 - ChilloutMix: remove it (recommended: its file is missing, it needs a second program, and its licence is unchecked), or finish it?
 - May we host copies of the large chat models, or should those two stay on Ollama's library?
+
+## Decided and built, 2026-12-30
+
+- **One list** (`visualia-pool`, `worker/src/models.json`) for the server, the app and the Join page, and
+  `check-models.mjs`, which asks the server for every file on it. CI runs it on every push.
+- **ChilloutMix stays** (teacher: "I want that model"). Its file was missing from the server and is there since
+  today. Licence read: a modified CreativeML OpenRAIL-M, redistribution allowed with the same terms, no commercial
+  use of the model or its images, published images must name it (`NOTICE.md` in the pool repository). It still needs
+  `sd-cli` installed by hand.
+- **Copying the chat models to our server is off** until a school network needs it: 72.5 GB, and it needs a second
+  address, because Ollama 0.40.26 refuses a file redirect to the same host name. The code is there and tested with one
+  46 MB model (`publish-model.mjs`, `src/files.js`, `test/delivery-test.mjs`).

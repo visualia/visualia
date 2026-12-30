@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { WHERE, STATUS, jobs, job, modelsFor, kindsOf, registry } from './jobs.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -23,11 +23,11 @@ const sources = [gateway, read('apps/gateway/wrangler.jsonc'), read('apps/studio
 // The pool's model list lives in the other repository (visualia/pool).
 const poolFile = [
   process.env.POOL_MODELS,
-  join(root, 'apps/pool/src/models.js'),
-  join(root, '..', 'visualia-pool', 'worker', 'src', 'models.js'),
-  join(homedir(), 'personal', 'visualia-pool', 'worker', 'src', 'models.js'),
+  join(root, 'apps/pool/src/models.json'),
+  join(root, '..', 'visualia-pool', 'worker', 'src', 'models.json'),
+  join(homedir(), 'personal', 'visualia-pool', 'worker', 'src', 'models.json'),
 ].find((p) => p && existsSync(p));
-const POOL = poolFile ? (await import(pathToFileURL(poolFile))).MODELS : null;
+const POOL = poolFile ? JSON.parse(readFileSync(poolFile, 'utf8')).models : null;
 const TAB_MODELS = JSON.parse((gateway.match(/const TAB_MODELS = (\[[^\]]*\])/)?.[1] ?? '[]').replaceAll("'", '"'));
 assert.ok(TAB_MODELS.length, 'TAB_MODELS found in the gateway');
 
@@ -38,15 +38,15 @@ const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 ok(Array.isArray(table.models) && table.models.length && typeof table.updated === 'string', 'models and updated are still there');
 const catalog = new Set(table.models.map((m) => m.id));
 
-// What a pool model must be to serve a kind (worker/src/models.js fields).
+// What a pool model must be to serve a kind (worker/src/models.json fields).
 const FITS = {
-  chat: (m) => !m.decide && !m.file,
-  page: (m) => !m.decide && !m.file,
-  decide: (m) => m.decide,
-  picture: (m) => m.image,
-  cutout: (m) => m.cutout,
-  depth: (m) => m.depth,
-  upscale: (m) => m.file && m.name.startsWith('upscale-'),
+  chat: (m) => m.work === 'chat',
+  page: (m) => m.work === 'chat',
+  decide: (m) => m.work === 'decide',
+  picture: (m) => m.work === 'image' && m.app?.image,
+  cutout: (m) => m.work === 'cutout',
+  depth: (m) => m.work === 'depth',
+  upscale: (m) => m.work === 'upscale',
 };
 
 const ids = new Set();
